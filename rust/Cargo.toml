@@ -1,0 +1,15 @@
+[package]
+name = "iskra_rust"
+version = "0.2.0"
+edition = "2021"
+
+[lib]
+name = "iskra_rust"
+crate-type = ["staticlib"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+panic = "abort"
+codegen-units = 1
+strip = true

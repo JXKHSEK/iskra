@@ -1,0 +1,55 @@
+# Стандартные модули Iskra.
+# Запуск из корня проекта:  iskra.exe examples\stdlib.isk
+
+import strings
+import collections
+import path
+import mathx
+import json
+import set
+import algo
+import os
+
+print("=== strings ===")
+print(strings.capitalize("iskra"))
+print(strings.title("язык iskra"))
+print(strings.pad_left("7", 3, "0"))
+
+print("=== collections ===")
+let xs = [1, 2, 3, 4, 5, 6]
+print(collections.chunk(xs, 2))
+print(collections.zip(xs, ["a", "b", "c", "d"]))
+
+print("=== path ===")
+let file = "examples/stdlib.isk"
+print(path.basename(file), path.dirname(file), path.extension(file))
+
+print("=== mathx ===")
+print("gcd:", mathx.gcd(54, 24))
+print("factorial:", mathx.factorial(8))
+print("prime 97:", mathx.is_prime(97))
+
+print("=== json ===")
+let text = json.encode({"lang": "Iskra", "version": "0.1.0", "ok": true})
+print(text)
+print(json.decode(text)["lang"])
+
+print("=== set ===")
+print(set.union([1, 2, 3], [3, 4]))
+
+print("=== algo ===")
+fn double(x):
+    return x * 2
+
+fn even(x):
+    return x % 2 == 0
+
+fn add(a, b):
+    return a + b
+
+print(algo.map(xs, double))
+print(algo.filter(xs, even))
+print(algo.reduce(xs, add, 0))
+
+print("=== os ===")
+print(os.info())

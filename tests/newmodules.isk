@@ -1,0 +1,153 @@
+# New standard modules smoke test.
+# Run from the project root:  iskra.exe tests\newmodules.isk
+
+import codecs
+import crypto
+import datetime
+import stats
+import matrix
+import csv
+import ini
+import bigint
+import uuid
+import svg
+import table
+
+fn close_enough(a, b):
+    return abs(a - b) < 0.000001
+
+# ---- binary helpers ----
+assert(bytes("AZ") == [65, 90], "bytes()")
+assert(string_from_bytes([65, 90]) == "AZ", "string_from_bytes()")
+assert(get({"a": 1}, "b", 9) == 9, "get(map)")
+assert(get("abc", -1, "?") == "c", "get(string)")
+assert(date_at("%Y", 0) == "1970", "date_at()")
+assert(gmdate("%Y", 0) == "1970", "gmdate()")
+assert(time_ms() > 0, "time_ms()")
+
+# ---- codecs ----
+assert(codecs.base64_encode("hello") == "aGVsbG8=", "base64 encode")
+assert(codecs.base64_decode("aGVsbG8=") == "hello", "base64 decode")
+assert(codecs.base64url_encode("hello?") == "aGVsbG8_", "base64url")
+assert(codecs.base64url_decode("aGVsbG8_") == "hello?", "base64url decode")
+assert(codecs.hex_encode("ABC") == "414243", "hex encode")
+assert(codecs.hex_decode("414243") == "ABC", "hex decode")
+assert(codecs.url_encode("a b+c/") == "a%20b%2Bc%2F", "url encode")
+assert(codecs.url_decode("a%20b%2Bc%2F") == "a b+c/", "url decode")
+assert(codecs.html_escape("<a&b>") == "&lt;a&amp;b&gt;", "html escape")
+assert(codecs.html_unescape("&lt;a&amp;b&gt;") == "<a&b>", "html unescape")
+assert(codecs.utf8_decode("AB") == [65, 66], "utf8 decode")
+assert(codecs.utf8_encode([65, 66]) == "AB", "utf8 encode")
+assert(codecs.crc32("123456789") == 3421780262, "crc32")
+assert(codecs.rot13("Hello") == "Uryyb", "rot13")
+
+# ---- crypto ----
+assert(crypto.sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256")
+assert(crypto.sha256_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "sha256 empty")
+assert(crypto.hmac_sha256_hex("key", "The quick brown fox jumps over the lazy dog") == "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8", "hmac")
+assert(codecs.hex_encode(crypto.pbkdf2_sha256("password", "salt", 1, 32)) == "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b", "pbkdf2")
+assert(crypto.xor_cipher(crypto.xor_cipher("secret", "k"), "k") == "secret", "xor cipher")
+assert(crypto.constant_time_equal("abc", "abc"), "constant_time_equal true")
+assert(not crypto.constant_time_equal("abc", "abd"), "constant_time_equal false")
+
+# ---- datetime ----
+assert(datetime.format(0) == "1970-01-01 00:00:00", "datetime format")
+assert(datetime.parse("1970-01-01 00:00:00") == 0, "datetime parse")
+assert(datetime.parse("2026-12-07T12:30:00Z") == 1796646600, "datetime iso parse")
+assert(datetime.parse("2026-12-07T12:30:00+03:00") == 1796635800, "datetime zone parse")
+assert(datetime.weekday(0) == 4, "weekday")
+assert(datetime.weekday_name(0) == "Thursday", "weekday name")
+assert(datetime.format_custom(0, "ddd, DD MMM YYYY hh:mm:ss") == "Thu, 01 Jan 1970 00:00:00", "format custom")
+assert(datetime.is_leap(2000), "leap 2000")
+assert(not datetime.is_leap(1900), "leap 1900")
+assert(datetime.days_in_month(2024, 2) == 29, "days in month")
+assert(datetime.add_days(0, 1) == 86400, "add days")
+assert(datetime.format(datetime.add_months(datetime.parse("2024-01-31"), 1)) == "2024-02-29 00:00:00", "add months")
+assert(datetime.days_between(0, 86400) == 1, "days between")
+assert(datetime.is_weekend(datetime.parse("2026-12-06")), "is weekend")
+
+# ---- stats ----
+assert(stats.mean([1, 2, 3, 4]) == 2.5, "mean")
+assert(stats.median([1, 2, 3, 4]) == 2.5, "median")
+assert(stats.variance([1, 2, 3, 4]) == 1.25, "variance")
+assert(close_enough(stats.stddev([1, 2, 3, 4]), 1.11803398874989), "stddev")
+assert(stats.mode([1, 2, 2, 3, 3, 3]) == [3], "mode")
+assert(stats.percentile([1, 2, 3, 4], 75) == 3.25, "percentile")
+assert(stats.quartiles([1, 2, 3, 4]) == [1.75, 2.5, 3.25], "quartiles")
+assert(close_enough(stats.correlation([1, 2, 3], [2, 4, 6]), 1.0), "correlation")
+assert(close_enough(stats.linear_regression([1, 2, 3], [2, 4, 6])["slope"], 2.0), "regression slope")
+assert(stats.histogram([1, 2, 3, 4], 2)["counts"] == [2, 2], "histogram")
+assert(stats.moving_average([1, 2, 3, 4, 5], 3) == [2.0, 3.0, 4.0], "moving average")
+assert(stats.weighted_mean([1, 2, 3], [1, 2, 1]) == 2.0, "weighted mean")
+
+# ---- matrix ----
+let m = matrix.from_rows([[1, 2], [3, 4]])
+assert(matrix.determinant(m) == -2.0, "determinant")
+assert(matrix.close(matrix.inverse(m), [[-2, 1], [1.5, -0.5]], 0.000001), "inverse")
+assert(matrix.solve(m, [5, 11]) == [1.0, 2.0], "solve")
+assert(matrix.to_string(matrix.multiply(m, matrix.identity(2))) == "[1.0, 2.0]\n[3.0, 4.0]", "multiply")
+assert(matrix.cross([1, 0, 0], [0, 1, 0]) == [0, 0, 1], "cross")
+assert(matrix.trace(m) == 5.0, "trace")
+assert(matrix.determinant([[6, 1, 1], [4, -2, 5], [2, 8, 7]]) == -306.0, "determinant 3x3")
+
+# ---- csv ----
+let rows = csv.parse("name,age\n\"Ada, A.\",36\nLinus,54\n")
+assert(rows == [["name", "age"], ["Ada, A.", "36"], ["Linus", "54"]], "csv parse")
+assert(csv.parse("a,\"b\"\"c\"\n") == [["a", "b\"c"]], "csv quotes")
+assert(csv.parse_maps("a,b\n1,2\n") == [{"a": "1", "b": "2"}], "csv maps")
+assert(csv.encode([["a", "b,c"]]) == "a,\"b,c\"\n", "csv encode")
+
+# ---- ini ----
+let cfg = ini.parse("[server]\nhost = localhost\nport = 8080\n# comment\nname = \"Iskra\"\n")
+assert(ini.get(cfg, "server", "host", "") == "localhost", "ini host")
+assert(ini.get(cfg, "server", "port", "") == "8080", "ini port")
+assert(ini.get(cfg, "server", "name", "") == "Iskra", "ini quotes")
+assert(ini.get(cfg, "server", "missing", "fallback") == "fallback", "ini fallback")
+assert(ini.has_section(cfg, "server"), "ini section")
+assert(ini.has_key(cfg, "server", "host"), "ini key")
+assert(ini.keys(cfg, "server") == ["host", "port", "name"], "ini keys")
+
+# ---- bigint ----
+assert(bigint.add("99999999999999999999", "1") == "100000000000000000000", "bigint add")
+assert(bigint.sub("1", "3") == "-2", "bigint sub")
+assert(bigint.mul("123456789", "987654321") == "121932631112635269", "bigint mul")
+assert(bigint.divmod("-100", "7") == ["-14", "-2"], "bigint divmod")
+assert(bigint.pow("2", 100) == "1267650600228229401496703205376", "bigint pow")
+assert(bigint.powmod("7", 560, "561") == "1", "bigint powmod")
+assert(bigint.factorial(20) == "2432902008176640000", "bigint factorial")
+assert(bigint.gcd("12345678901234567890", "98765432109876543210") == "900000000090", "bigint gcd")
+assert(bigint.to_base("255", 16) == "ff", "bigint to_base")
+assert(bigint.from_base("ff", 16) == "255", "bigint from_base")
+assert(bigint.fib(50) == "12586269025", "bigint fib")
+assert(bigint.compare("100", "99") == 1, "bigint compare")
+assert(bigint.to_int("-123") == -123, "bigint to_int")
+
+# ---- uuid ----
+let u = uuid.v4()
+assert(len(u) == 36, "uuid length")
+assert(uuid.is_valid(u), "uuid valid")
+assert(uuid.version(u) == 4, "uuid version")
+assert(len(uuid.strip(u)) == 32, "uuid strip")
+assert(uuid.zero() == "00000000-0000-0000-0000-000000000000", "uuid zero")
+assert(not uuid.is_valid("nope"), "uuid invalid")
+
+# ---- svg ----
+let chart = svg.bar_title([3, 7, 2, 9], "Sales", 640, 360)
+assert(contains(chart, "<svg"), "svg bar")
+assert(contains(chart, "Sales"), "svg title")
+assert(contains(svg.line([1, 2, 3], 640, 360), "<polyline"), "svg line")
+assert(contains(svg.pie([3, 5, 2], 640, 360), "<path"), "svg pie")
+assert(contains(svg.donut([3, 5, 2], 640, 360), "<path"), "svg donut")
+assert(contains(svg.sparkline([1, 2, 3], 160, 50), "<polyline"), "svg sparkline")
+assert(contains(svg.scatter([1, 2, 3], [2, 4, 9], 640, 360), "<circle"), "svg scatter")
+assert(contains(svg.page("Report", [chart]), "<!DOCTYPE html>"), "svg page")
+
+# ---- table ----
+assert(contains(table.render(["a", "b"], [[1, 2]]), "+---+---+"), "table render")
+assert(contains(table.markdown(["a"], [[1]]), "| a |"), "table markdown")
+
+print("new modules: all checks passed")
+print("sha256(abc) =", crypto.sha256_hex("abc"))
+print("2^100 =", bigint.pow("2", 100))
+print("uuid =", u)
+print("chart bytes =", len(chart))

@@ -1,0 +1,107 @@
+# csv.isk — RFC-4180-style CSV reader and writer.
+# import csv
+# let rows = csv.parse("name,age\nAda,36\nLinus,54\n")
+# print(rows[1][0])
+# print(csv.encode([["a", "b,c"], [1, 2]]))
+
+fn _csv_parse(text):
+    let source = replace(replace(text, "\r\n", "\n"), "\r", "\n")
+    let rows = []
+    let row = []
+    let field = ""
+    let in_quotes = false
+    let i = 0
+    while i < len(source):
+        let ch = source[i]
+        if in_quotes:
+            if ch == "\"":
+                if i + 1 < len(source) and source[i + 1] == "\"":
+                    field += "\""
+                    i += 1
+                else:
+                    in_quotes = false
+            else:
+                field += ch
+        else:
+            if ch == "\"":
+                in_quotes = true
+            elif ch == ",":
+                push(row, field)
+                field = ""
+            elif ch == "\n":
+                push(row, field)
+                push(rows, row)
+                row = []
+                field = ""
+            else:
+                field += ch
+        i += 1
+    if len(field) > 0 or len(row) > 0:
+        push(row, field)
+        push(rows, row)
+    return rows
+
+fn _csv_quote(value):
+    let text = str(value)
+    let needs_quotes = false
+    if contains(text, ",") or contains(text, "\"") or contains(text, "\n") or contains(text, "\r"):
+        needs_quotes = true
+    if needs_quotes:
+        return "\"" + replace(text, "\"", "\"\"") + "\""
+    return text
+
+fn _csv_encode(rows):
+    let lines = []
+    for row in rows:
+        let fields = []
+        for value in row:
+            push(fields, _csv_quote(value))
+        push(lines, join(fields, ","))
+    if len(lines) == 0:
+        return ""
+    return join(lines, "\n") + "\n"
+
+fn _csv_parse_maps(text):
+    let rows = _csv_parse(text)
+    if len(rows) == 0:
+        return []
+    let header = rows[0]
+    let out = []
+    let i = 1
+    while i < len(rows):
+        let item = {}
+        let j = 0
+        while j < len(header):
+            let value = ""
+            if j < len(rows[i]):
+                value = rows[i][j]
+            item[header[j]] = value
+            j += 1
+        push(out, item)
+        i += 1
+    return out
+
+fn _csv_encode_maps(rows, header):
+    let out = [header]
+    for item in rows:
+        let row = []
+        for key in header:
+            push(row, get(item, key, ""))
+        push(out, row)
+    return _csv_encode(out)
+
+fn _csv_read(path):
+    return _csv_parse(read_file(path))
+
+fn _csv_write(path, rows):
+    write_file(path, _csv_encode(rows))
+    return len(rows)
+
+let csv = {
+    "parse": _csv_parse,
+    "encode": _csv_encode,
+    "parse_maps": _csv_parse_maps,
+    "encode_maps": _csv_encode_maps,
+    "read": _csv_read,
+    "write": _csv_write
+}

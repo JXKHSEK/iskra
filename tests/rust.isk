@@ -1,0 +1,49 @@
+# Rust component tests.
+# Run from the project root:  iskra.exe tests\rust.isk
+
+print("version:", rust.version())
+print("sum:", rust.sum(40, 2))
+print("hash matches top-level:", rust.hash("abc") == rust_hash("abc"))
+print("crc32:", rust.crc32("123456789"))
+print("djb2:", rust.djb2("iskra"))
+print("sdbm:", rust.sdbm("iskra"))
+
+print("gcd:", rust.gcd(54, 24))
+print("lcm:", rust.lcm(6, 8))
+print("factorial:", rust.factorial(6))
+print("fib:", rust.fib(10))
+print("is_prime:", rust.is_prime(97), rust.is_prime(98))
+print("popcount:", rust.popcount(11))
+print("clz(1):", rust.clz(1))
+print("ctz(8):", rust.ctz(8))
+print("next_pow2:", rust.next_pow2(100))
+print("mulmod:", rust.mulmod(6, 7, 10))
+print("powmod:", rust.powmod(2, 10, 1000))
+
+print("reverse:", rust.reverse("iskra"))
+print("upper:", rust.upper("Iskra"))
+print("lower:", rust.lower("ISKRA"))
+print("trim:", "[" + rust.trim("  iskra  ") + "]")
+print("capitalize:", rust.capitalize("hELLO"))
+print("palindrome:", rust.is_palindrome("Never odd or even"))
+print("count_char:", rust.count_char("banana", "a"))
+
+print("base64:", rust.base64_encode("Iskra"))
+print("base64 roundtrip:", rust.base64_decode(rust.base64_encode("Iskra")))
+print("hex:", rust.hex_encode("Iskra"))
+print("hex roundtrip:", rust.hex_decode(rust.hex_encode("Iskra")))
+
+let xs = [5, 1, 4, 2, 3]
+rust.sort_i64(xs)
+print("sorted:", xs)
+print("binary_search:", rust.binary_search_i64(xs, 4))
+rust.reverse_i64(xs)
+print("reversed:", xs)
+
+assert(rust.gcd(54, 24) == 6)
+assert(rust.factorial(6) == 720)
+assert(rust.fib(10) == 55)
+assert(rust.reverse("iskra") == "arksi")
+assert(rust.base64_decode(rust.base64_encode("Iskra")) == "Iskra")
+assert(rust.hex_decode(rust.hex_encode("Iskra")) == "Iskra")
+print("rust tests OK")

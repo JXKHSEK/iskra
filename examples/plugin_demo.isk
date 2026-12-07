@@ -1,0 +1,21 @@
+# C++ plugin demo.
+# Build the DLL first (from the project root):
+#   g++ -std=c++17 -O2 -shared -static-libgcc -static-libstdc++ -Isrc plugins/cpp_demo.cpp -o plugins/cpp_demo.dll
+#
+# Then run:
+#   iskra.exe examples/plugin_demo.isk
+
+let path = "plugins/cpp_demo.dll"
+if not file_exists(path):
+    path = "../plugins/cpp_demo.dll"
+
+if not file_exists(path):
+    print("plugin not built:", path)
+else:
+    print("loaded:", load_plugin(path))
+    print(cpp_version())
+    print(cpp_upper("iskra"))
+    print(cpp_lower("ISKRA"))
+    print(cpp_reverse("iskra"))
+    print(cpp_sort([3, 1, 2]))
+    print(cpp_unique([3, 1, 3, 2, 1]))

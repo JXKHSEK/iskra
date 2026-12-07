@@ -1,0 +1,24 @@
+# Build artifacts
+*.o
+*.obj
+build/
+android/build/
+rust/target/
+
+# Generated output
+charts/
+
+# Duplicate / build staging trees
+C/
+build_apk/
+
+# Release artifacts (published via GitHub Releases instead)
+dist/
+*.exe
+*.apk
+*.idsig
+*.zip
+
+# Secrets and local files
+android/debug.keystore
+*.local

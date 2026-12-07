@@ -1,0 +1,93 @@
+# algo.isk — higher-order list helpers.
+# Functions are passed by name:  import algo ; print(algo.map([1, 2, 3], double))
+# import algo
+
+fn _algo_map(xs, f):
+    let out = []
+    for x in xs:
+        push(out, f(x))
+    return out
+
+fn _algo_filter(xs, pred):
+    let out = []
+    for x in xs:
+        if pred(x):
+            push(out, x)
+    return out
+
+fn _algo_reject(xs, pred):
+    let out = []
+    for x in xs:
+        if not pred(x):
+            push(out, x)
+    return out
+
+fn _algo_reduce(xs, f, acc):
+    for x in xs:
+        acc = f(acc, x)
+    return acc
+
+fn _algo_any(xs, pred):
+    for x in xs:
+        if pred(x):
+            return true
+    return false
+
+fn _algo_all(xs, pred):
+    for x in xs:
+        if not pred(x):
+            return false
+    return true
+
+fn _algo_find(xs, pred):
+    for x in xs:
+        if pred(x):
+            return x
+    return nil
+
+fn _algo_find_index(xs, pred):
+    for i in range(len(xs)):
+        if pred(xs[i]):
+            return i
+    return -1
+
+fn _algo_binary_search(xs, target):
+    let low = 0
+    let high = len(xs) - 1
+    while low <= high:
+        let mid = (low + high) // 2
+        let value = xs[mid]
+        if value == target:
+            return mid
+        if value < target:
+            low = mid + 1
+        else:
+            high = mid - 1
+    return -1
+
+fn _algo_zip_with(a, b, f):
+    let out = []
+    let count = min(len(a), len(b))
+    for i in range(count):
+        push(out, f(a[i], b[i]))
+    return out
+
+fn _algo_sum_by(xs, f):
+    let total = 0
+    for x in xs:
+        total += f(x)
+    return total
+
+let algo = {
+    "map": _algo_map,
+    "filter": _algo_filter,
+    "reject": _algo_reject,
+    "reduce": _algo_reduce,
+    "any": _algo_any,
+    "all": _algo_all,
+    "find": _algo_find,
+    "find_index": _algo_find_index,
+    "binary_search": _algo_binary_search,
+    "zip_with": _algo_zip_with,
+    "sum_by": _algo_sum_by
+}

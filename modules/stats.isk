@@ -1,0 +1,270 @@
+# stats.isk — descriptive statistics and simple regression.
+# import stats
+# print(stats.mean([1, 2, 3, 4]))
+# print(stats.describe([2, 4, 4, 4, 5, 5, 7, 9]))
+
+fn _st_sorted(xs):
+    let out = slice(xs)
+    sort(out)
+    return out
+
+fn _st_mean(xs):
+    if len(xs) == 0:
+        error("mean() of empty list")
+    return sum(xs) / len(xs)
+
+fn _st_median(xs):
+    return _st_percentile(xs, 50)
+
+fn _st_percentile(xs, percent):
+    if len(xs) == 0:
+        error("percentile() of empty list")
+    let s = _st_sorted(xs)
+    if percent <= 0:
+        return s[0]
+    if percent >= 100:
+        return s[len(s) - 1]
+    let position = (len(s) - 1) * percent / 100.0
+    let lower = floor(position)
+    let upper = lower + 1
+    if upper >= len(s):
+        upper = len(s) - 1
+    let fraction = position - lower
+    return s[lower] + (s[upper] - s[lower]) * fraction
+
+fn _st_quartiles(xs):
+    return [_st_percentile(xs, 25), _st_percentile(xs, 50), _st_percentile(xs, 75)]
+
+fn _st_min_max(xs):
+    if len(xs) == 0:
+        error("min_max() of empty list")
+    return [min(xs), max(xs)]
+
+fn _st_range(xs):
+    let mm = _st_min_max(xs)
+    return mm[1] - mm[0]
+
+fn _st_variance(xs):
+    if len(xs) == 0:
+        error("variance() of empty list")
+    let m = _st_mean(xs)
+    let total = 0.0
+    for x in xs:
+        let d = x - m
+        total += d * d
+    return total / len(xs)
+
+fn _st_sample_variance(xs):
+    if len(xs) < 2:
+        error("sample_variance() needs at least two values")
+    let m = _st_mean(xs)
+    let total = 0.0
+    for x in xs:
+        let d = x - m
+        total += d * d
+    return total / (len(xs) - 1)
+
+fn _st_stddev(xs):
+    return sqrt(_st_variance(xs))
+
+fn _st_sample_stddev(xs):
+    return sqrt(_st_sample_variance(xs))
+
+fn _st_mode(xs):
+    if len(xs) == 0:
+        error("mode() of empty list")
+    let best = 0
+    let values = unique(xs)
+    for v in values:
+        let c = count(xs, v)
+        if c > best:
+            best = c
+    let modes = []
+    for v in values:
+        if count(xs, v) == best:
+            push(modes, v)
+    sort(modes)
+    return modes
+
+fn _st_covariance(xs, ys):
+    if len(xs) != len(ys) or len(xs) == 0:
+        error("covariance() needs equal, non-empty lists")
+    let mx = _st_mean(xs)
+    let my = _st_mean(ys)
+    let total = 0.0
+    for i in range(len(xs)):
+        total += (xs[i] - mx) * (ys[i] - my)
+    return total / len(xs)
+
+fn _st_correlation(xs, ys):
+    if len(xs) != len(ys) or len(xs) == 0:
+        error("correlation() needs equal, non-empty lists")
+    let mx = _st_mean(xs)
+    let my = _st_mean(ys)
+    let sxy = 0.0
+    let sxx = 0.0
+    let syy = 0.0
+    for i in range(len(xs)):
+        let dx = xs[i] - mx
+        let dy = ys[i] - my
+        sxy += dx * dy
+        sxx += dx * dx
+        syy += dy * dy
+    if sxx == 0 or syy == 0:
+        return 0.0
+    return sxy / sqrt(sxx * syy)
+
+fn _st_linear_regression(xs, ys):
+    if len(xs) != len(ys) or len(xs) < 2:
+        error("linear_regression() needs equal lists with at least two points")
+    let mx = _st_mean(xs)
+    let my = _st_mean(ys)
+    let sxy = 0.0
+    let sxx = 0.0
+    for i in range(len(xs)):
+        sxy += (xs[i] - mx) * (ys[i] - my)
+        sxx += (xs[i] - mx) * (xs[i] - mx)
+    if sxx == 0:
+        error("linear_regression(): all x values are equal")
+    let slope = sxy / sxx
+    let intercept = my - slope * mx
+    let r = _st_correlation(xs, ys)
+    return {
+        "slope": slope,
+        "intercept": intercept,
+        "r": r,
+        "r2": r * r
+    }
+
+fn _st_zscore(xs):
+    if len(xs) == 0:
+        error("zscore() of empty list")
+    let m = _st_mean(xs)
+    let sd = _st_stddev(xs)
+    if sd == 0:
+        let zeros = []
+        for x in xs:
+            push(zeros, 0.0)
+        return zeros
+    let out = []
+    for x in xs:
+        push(out, (x - m) / sd)
+    return out
+
+fn _st_normalize(xs):
+    let mm = _st_min_max(xs)
+    let span = mm[1] - mm[0]
+    if span == 0:
+        let zeros = []
+        for x in xs:
+            push(zeros, 0.0)
+        return zeros
+    let out = []
+    for x in xs:
+        push(out, (x - mm[0]) / span)
+    return out
+
+fn _st_histogram(xs, bins):
+    if bins <= 0:
+        error("histogram() needs a positive bin count")
+    let mm = _st_min_max(xs)
+    let low = mm[0]
+    let high = mm[1]
+    let width = (high - low) / bins
+    let counts = []
+    let i = 0
+    while i < bins:
+        push(counts, 0)
+        i += 1
+    for x in xs:
+        let slot = 0
+        if width > 0:
+            slot = floor((x - low) / width)
+        if slot < 0:
+            slot = 0
+        if slot >= bins:
+            slot = bins - 1
+        counts[slot] += 1
+    return {"min": low, "max": high, "width": width, "counts": counts}
+
+fn _st_moving_average(xs, window):
+    if window <= 0:
+        error("moving_average() needs a positive window")
+    if window > len(xs):
+        return []
+    let out = []
+    let i = 0
+    while i + window <= len(xs):
+        let total = 0.0
+        let j = 0
+        while j < window:
+            total += xs[i + j]
+            j += 1
+        push(out, total / window)
+        i += 1
+    return out
+
+fn _st_geometric_mean(xs):
+    if len(xs) == 0:
+        error("geometric_mean() of empty list")
+    let total = 0.0
+    for x in xs:
+        if x <= 0:
+            error("geometric_mean() requires positive values")
+        total += log(x)
+    return exp(total / len(xs))
+
+fn _st_weighted_mean(xs, weights):
+    if len(xs) != len(weights) or len(xs) == 0:
+        error("weighted_mean() needs equal, non-empty lists")
+    let total = 0.0
+    let weight_total = 0.0
+    for i in range(len(xs)):
+        total += xs[i] * weights[i]
+        weight_total += weights[i]
+    if weight_total == 0:
+        error("weighted_mean(): weights sum to zero")
+    return total / weight_total
+
+fn _st_describe(xs):
+    if len(xs) == 0:
+        error("describe() of empty list")
+    let q = _st_quartiles(xs)
+    return {
+        "count": len(xs),
+        "sum": sum(xs),
+        "mean": _st_mean(xs),
+        "median": q[1],
+        "min": min(xs),
+        "max": max(xs),
+        "range": _st_range(xs),
+        "variance": _st_variance(xs),
+        "stddev": _st_stddev(xs),
+        "q1": q[0],
+        "q3": q[2],
+        "mode": _st_mode(xs)
+    }
+
+let stats = {
+    "mean": _st_mean,
+    "median": _st_median,
+    "percentile": _st_percentile,
+    "quartiles": _st_quartiles,
+    "min_max": _st_min_max,
+    "range": _st_range,
+    "variance": _st_variance,
+    "sample_variance": _st_sample_variance,
+    "stddev": _st_stddev,
+    "sample_stddev": _st_sample_stddev,
+    "mode": _st_mode,
+    "covariance": _st_covariance,
+    "correlation": _st_correlation,
+    "linear_regression": _st_linear_regression,
+    "zscore": _st_zscore,
+    "normalize": _st_normalize,
+    "histogram": _st_histogram,
+    "moving_average": _st_moving_average,
+    "geometric_mean": _st_geometric_mean,
+    "weighted_mean": _st_weighted_mean,
+    "describe": _st_describe
+}

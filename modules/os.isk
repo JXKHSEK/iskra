@@ -1,0 +1,50 @@
+# os.isk — platform information helpers.
+# import os
+# print(os.info())
+
+fn _os_name():
+    return os_name()
+
+fn _os_arch():
+    return arch()
+
+fn _os_is_windows():
+    return os_name() == "windows"
+
+fn _os_is_android():
+    return os_name() == "android"
+
+fn _os_sep():
+    if os_name() == "windows":
+        return "\\"
+    return "/"
+
+fn _os_env(name, fallback):
+    let value = getenv(name)
+    if value == nil:
+        return fallback
+    return value
+
+fn _os_home():
+    if os_name() == "windows":
+        return _os_env("USERPROFILE", _os_env("HOMEDRIVE", ""))
+    return _os_env("HOME", "")
+
+fn _os_info():
+    return {
+        "os": os_name(),
+        "arch": arch(),
+        "sep": _os_sep(),
+        "home": _os_home()
+    }
+
+let os = {
+    "name": _os_name,
+    "arch": _os_arch,
+    "is_windows": _os_is_windows,
+    "is_android": _os_is_android,
+    "sep": _os_sep,
+    "env": _os_env,
+    "home": _os_home,
+    "info": _os_info
+}

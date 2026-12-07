@@ -1,0 +1,98 @@
+# table.isk — ASCII and Markdown table rendering.
+# import table
+# print(table.render(["name", "score"], [["Ada", 99], ["Linus", 87]]))
+
+fn _tb_pad(text, width):
+    let out = text
+    while len(out) < width:
+        out += " "
+    return out
+
+fn _tb_widths(headers, rows):
+    let widths = []
+    for header in headers:
+        push(widths, len(str(header)))
+    for row in rows:
+        let i = 0
+        while i < len(headers):
+            let width = len(str(get(row, i, "")))
+            if width > widths[i]:
+                widths[i] = width
+            i += 1
+    return widths
+
+fn _tb_separator(widths):
+    let parts = []
+    for width in widths:
+        push(parts, "-" * (width + 2))
+    return "+" + join(parts, "+") + "+"
+
+fn _tb_render(headers, rows):
+    if len(headers) == 0:
+        return ""
+    let widths = _tb_widths(headers, rows)
+    let lines = []
+    push(lines, _tb_separator(widths))
+    let head_parts = []
+    let i = 0
+    while i < len(headers):
+        push(head_parts, " " + _tb_pad(str(headers[i]), widths[i]) + " ")
+        i += 1
+    push(lines, "|" + join(head_parts, "|") + "|")
+    push(lines, _tb_separator(widths))
+    for row in rows:
+        let parts = []
+        i = 0
+        while i < len(headers):
+            push(parts, " " + _tb_pad(str(get(row, i, "")), widths[i]) + " ")
+            i += 1
+        push(lines, "|" + join(parts, "|") + "|")
+    push(lines, _tb_separator(widths))
+    return join(lines, "\n")
+
+fn _tb_render_maps(headers, rows):
+    let plain = []
+    for item in rows:
+        let row = []
+        for key in headers:
+            push(row, get(item, key, ""))
+        push(plain, row)
+    return _tb_render(headers, plain)
+
+fn _tb_render_simple(rows):
+    let lines = []
+    for row in rows:
+        let parts = []
+        for value in row:
+            push(parts, str(value))
+        push(lines, join(parts, " | "))
+    return join(lines, "\n")
+
+fn _tb_markdown(headers, rows):
+    let lines = []
+    let head = []
+    let bars = []
+    for header in headers:
+        push(head, str(header))
+        push(bars, "---")
+    push(lines, "| " + join(head, " | ") + " |")
+    push(lines, "| " + join(bars, " | ") + " |")
+    for row in rows:
+        let parts = []
+        for value in row:
+            let text = replace(str(value), "|", "\\|")
+            push(parts, text)
+        push(lines, "| " + join(parts, " | ") + " |")
+    return join(lines, "\n")
+
+fn _tb_print(headers, rows):
+    print(_tb_render(headers, rows))
+    return len(rows)
+
+let table = {
+    "render": _tb_render,
+    "render_maps": _tb_render_maps,
+    "render_simple": _tb_render_simple,
+    "markdown": _tb_markdown,
+    "print": _tb_print
+}

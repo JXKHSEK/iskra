@@ -1,0 +1,252 @@
+# codecs.isk — encoders and decoders for text and binary data.
+# import codecs
+# print(codecs.base64_encode("Iskra!"))
+# print(codecs.hex_encode("ABC"))
+
+let _cd_b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+let _cd_hex = "0123456789abcdef"
+
+fn _cd_hex2(n):
+    return _cd_hex[(n >> 4) & 15] + _cd_hex[n & 15]
+
+fn _cd_reverse_table(alphabet):
+    let table = {}
+    let i = 0
+    while i < len(alphabet):
+        table[alphabet[i]] = i
+        i += 1
+    return table
+
+fn _cd_base64_encode(s):
+    let out = ""
+    let i = 0
+    let n = len(s)
+    while i + 2 < n:
+        let a = ord(s[i])
+        let b = ord(s[i + 1])
+        let c = ord(s[i + 2])
+        let triple = (a << 16) | (b << 8) | c
+        out += _cd_b64[(triple >> 18) & 63]
+        out += _cd_b64[(triple >> 12) & 63]
+        out += _cd_b64[(triple >> 6) & 63]
+        out += _cd_b64[triple & 63]
+        i += 3
+    let rest = n - i
+    if rest == 1:
+        let a = ord(s[i])
+        let triple = a << 16
+        out += _cd_b64[(triple >> 18) & 63]
+        out += _cd_b64[(triple >> 12) & 63]
+        out += "=="
+    elif rest == 2:
+        let a = ord(s[i])
+        let b = ord(s[i + 1])
+        let triple = (a << 16) | (b << 8)
+        out += _cd_b64[(triple >> 18) & 63]
+        out += _cd_b64[(triple >> 12) & 63]
+        out += _cd_b64[(triple >> 6) & 63]
+        out += "="
+    return out
+
+fn _cd_base64_decode(s):
+    let table = _cd_reverse_table(_cd_b64)
+    let clean = ""
+    for ch in s:
+        if ch == " " or ch == "\n" or ch == "\r" or ch == "\t" or ch == "=":
+            clean += ""
+        else:
+            clean += ch
+    let out = []
+    let i = 0
+    while i + 3 < len(clean):
+        let a = get(table, clean[i], -1)
+        let b = get(table, clean[i + 1], -1)
+        let c = get(table, clean[i + 2], -1)
+        let d = get(table, clean[i + 3], -1)
+        if a < 0 or b < 0 or c < 0 or d < 0:
+            error("base64_decode(): invalid character")
+        let triple = (a << 18) | (b << 12) | (c << 6) | d
+        push(out, (triple >> 16) & 255)
+        push(out, (triple >> 8) & 255)
+        push(out, triple & 255)
+        i += 4
+    let rest = len(clean) - i
+    if rest == 2:
+        let a = get(table, clean[i], -1)
+        let b = get(table, clean[i + 1], -1)
+        if a < 0 or b < 0:
+            error("base64_decode(): invalid character")
+        let triple = (a << 18) | (b << 12)
+        push(out, (triple >> 16) & 255)
+    elif rest == 3:
+        let a = get(table, clean[i], -1)
+        let b = get(table, clean[i + 1], -1)
+        let c = get(table, clean[i + 2], -1)
+        if a < 0 or b < 0 or c < 0:
+            error("base64_decode(): invalid character")
+        let triple = (a << 18) | (b << 12) | (c << 6)
+        push(out, (triple >> 16) & 255)
+        push(out, (triple >> 8) & 255)
+    elif rest != 0:
+        error("base64_decode(): truncated input")
+    return string_from_bytes(out)
+
+fn _cd_base64url_encode(s):
+    let text = _cd_base64_encode(s)
+    text = replace(text, "+", "-")
+    text = replace(text, "/", "_")
+    while len(text) > 0 and text[len(text) - 1] == "=":
+        text = slice(text, 0, len(text) - 1)
+    return text
+
+fn _cd_base64url_decode(s):
+    let text = replace(s, "-", "+")
+    text = replace(text, "_", "/")
+    while len(text) % 4 != 0:
+        text += "="
+    return _cd_base64_decode(text)
+
+fn _cd_hex_encode(s):
+    let out = ""
+    for ch in s:
+        let b = ord(ch)
+        out += _cd_hex2(b)
+    return out
+
+fn _cd_hex_decode(s):
+    if len(s) % 2 != 0:
+        error("hex_decode(): odd number of digits")
+    let out = []
+    let i = 0
+    while i < len(s):
+        let hi = get(_cd_reverse_table(_cd_hex), lower(s[i]), -1)
+        let lo = get(_cd_reverse_table(_cd_hex), lower(s[i + 1]), -1)
+        if hi < 0 or lo < 0:
+            error("hex_decode(): invalid hex digit")
+        push(out, (hi << 4) | lo)
+        i += 2
+    return string_from_bytes(out)
+
+fn _cd_url_encode(s):
+    let out = ""
+    for ch in s:
+        let b = ord(ch)
+        let safe = (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or (b >= 48 and b <= 57)
+        if safe or ch == "-" or ch == "_" or ch == "." or ch == "~":
+            out += ch
+        else:
+            out += "%" + upper(_cd_hex2(b))
+    return out
+
+fn _cd_url_decode(s):
+    let out = []
+    let i = 0
+    while i < len(s):
+        let ch = s[i]
+        if ch == "%":
+            if i + 2 >= len(s):
+                error("url_decode(): truncated percent escape")
+            let hi = get(_cd_reverse_table(_cd_hex), lower(s[i + 1]), -1)
+            let lo = get(_cd_reverse_table(_cd_hex), lower(s[i + 2]), -1)
+            if hi < 0 or lo < 0:
+                error("url_decode(): invalid percent escape")
+            push(out, (hi << 4) | lo)
+            i += 3
+        elif ch == "+":
+            push(out, 32)
+            i += 1
+        else:
+            push(out, ord(ch))
+            i += 1
+    return string_from_bytes(out)
+
+fn _cd_html_escape(s):
+    let out = replace(s, "&", "&amp;")
+    out = replace(out, "<", "&lt;")
+    out = replace(out, ">", "&gt;")
+    out = replace(out, "\"", "&quot;")
+    out = replace(out, "'", "&#39;")
+    return out
+
+fn _cd_html_unescape(s):
+    let out = replace(s, "&lt;", "<")
+    out = replace(out, "&gt;", ">")
+    out = replace(out, "&quot;", "\"")
+    out = replace(out, "&#39;", "'")
+    out = replace(out, "&apos;", "'")
+    out = replace(out, "&amp;", "&")
+    return out
+
+fn _cd_utf8_decode(s):
+    let out = []
+    let i = 0
+    let n = len(s)
+    while i < n:
+        let b = ord(s[i])
+        if b < 0x80:
+            push(out, b)
+            i += 1
+        elif (b & 0xE0) == 0xC0 and i + 1 < n and (ord(s[i + 1]) & 0xC0) == 0x80:
+            push(out, ((b & 0x1F) << 6) | (ord(s[i + 1]) & 0x3F))
+            i += 2
+        elif (b & 0xF0) == 0xE0 and i + 2 < n and (ord(s[i + 1]) & 0xC0) == 0x80 and (ord(s[i + 2]) & 0xC0) == 0x80:
+            push(out, ((b & 0x0F) << 12) | ((ord(s[i + 1]) & 0x3F) << 6) | (ord(s[i + 2]) & 0x3F))
+            i += 3
+        elif (b & 0xF8) == 0xF0 and i + 3 < n and (ord(s[i + 1]) & 0xC0) == 0x80 and (ord(s[i + 2]) & 0xC0) == 0x80 and (ord(s[i + 3]) & 0xC0) == 0x80:
+            push(out, ((b & 0x07) << 18) | ((ord(s[i + 1]) & 0x3F) << 12) | ((ord(s[i + 2]) & 0x3F) << 6) | (ord(s[i + 3]) & 0x3F))
+            i += 4
+        else:
+            push(out, b)
+            i += 1
+    return out
+
+fn _cd_utf8_encode(codepoints):
+    let out = ""
+    for cp in codepoints:
+        if cp < 0 or cp > 0x10FFFF:
+            error("utf8_encode(): invalid code point")
+        out += chr(cp)
+    return out
+
+fn _cd_crc32(s):
+    let crc = 0xFFFFFFFF
+    for ch in s:
+        crc = crc ^ ord(ch)
+        let k = 0
+        while k < 8:
+            if crc & 1:
+                crc = (crc >> 1) ^ 0xEDB88320
+            else:
+                crc = crc >> 1
+            crc = crc & 0xFFFFFFFF
+            k += 1
+    return (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF
+
+fn _cd_rot13(s):
+    let out = ""
+    for ch in s:
+        let b = ord(ch)
+        if b >= 65 and b <= 90:
+            out += chr(65 + (b - 65 + 13) % 26)
+        elif b >= 97 and b <= 122:
+            out += chr(97 + (b - 97 + 13) % 26)
+        else:
+            out += ch
+    return out
+
+let codecs = {
+    "base64_encode": _cd_base64_encode,
+    "base64_decode": _cd_base64_decode,
+    "base64url_encode": _cd_base64url_encode,
+    "base64url_decode": _cd_base64url_decode,
+    "hex_encode": _cd_hex_encode,
+    "hex_decode": _cd_hex_decode,
+    "url_encode": _cd_url_encode,
+    "url_decode": _cd_url_decode,
+    "html_escape": _cd_html_escape,
+    "html_unescape": _cd_html_unescape,
+    "utf8_decode": _cd_utf8_decode,
+    "utf8_encode": _cd_utf8_encode,
+    "crc32": _cd_crc32,
+    "rot13": _cd_rot13
+}

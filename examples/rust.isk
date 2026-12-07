@@ -1,0 +1,29 @@
+# Rust-функции Iskra: хэши, математика, строки, кодировки и списки.
+
+print("Rust", rust.version())
+
+print("hash:", rust.hash("iskra"))
+print("crc32:", rust.crc32("123456789"))
+print("djb2:", rust.djb2("iskra"))
+print("sdbm:", rust.sdbm("iskra"))
+
+print("gcd:", rust.gcd(54, 24))
+print("factorial:", rust.factorial(10))
+print("fib:", rust.fib(20))
+print("prime 97:", rust.is_prime(97))
+print("powmod:", rust.powmod(2, 100, 1000000007))
+
+print("reverse:", rust.reverse("Iskra"))
+print("upper:", rust.upper("Iskra"))
+print("trim:", rust.trim("  Iskra  "))
+print("palindrome:", rust.is_palindrome("Never odd or even"))
+
+print("base64:", rust.base64_encode("Iskra"))
+print("hex:", rust.hex_encode("Iskra"))
+
+let xs = [9, 3, 7, 1, 5]
+rust.sort_i64(xs)
+print("sorted:", xs)
+print("find 7:", rust.binary_search_i64(xs, 7))
+rust.reverse_i64(xs)
+print("reversed:", xs)

@@ -1,0 +1,404 @@
+# bigint.isk — arbitrary-precision integer arithmetic on decimal strings.
+# import bigint
+# print(bigint.factorial(100))
+# print(bigint.pow("2", 256))
+# print(bigint.powmod("7", 560, "561"))
+
+let _bi_digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+fn _bi_is_digit(ch):
+    return ch >= "0" and ch <= "9"
+
+fn _bi_norm(sign, digits):
+    let i = 0
+    while i < len(digits) and digits[i] == "0":
+        i += 1
+    if i >= len(digits):
+        return "0"
+    let body = slice(digits, i)
+    if sign == "-":
+        return "-" + body
+    return body
+
+fn _bi_clean(value):
+    let text = trim(str(value))
+    if len(text) == 0:
+        error("bigint: empty number")
+    let sign = ""
+    if text[0] == "-":
+        sign = "-"
+        text = slice(text, 1)
+    elif text[0] == "+":
+        text = slice(text, 1)
+    if len(text) == 0:
+        error("bigint: invalid number")
+    for ch in text:
+        if not _bi_is_digit(ch):
+            error("bigint: invalid digit '" + ch + "'")
+    return _bi_norm(sign, text)
+
+fn _bi_abs(value):
+    let text = str(value)
+    if len(text) > 0 and text[0] == "-":
+        return slice(text, 1)
+    return text
+
+fn _bi_sign(value):
+    let text = str(value)
+    if text == "0":
+        return 0
+    if text[0] == "-":
+        return -1
+    return 1
+
+fn _bi_neg(value):
+    let text = str(value)
+    if text == "0":
+        return "0"
+    if text[0] == "-":
+        return slice(text, 1)
+    return "-" + text
+
+fn _bi_cmp_abs(a, b):
+    if len(a) != len(b):
+        if len(a) < len(b):
+            return -1
+        return 1
+    if a < b:
+        return -1
+    if a > b:
+        return 1
+    return 0
+
+fn _bi_sign_prefix(value):
+    if value < 0:
+        return "-"
+    return ""
+
+fn _bi_cmp(a, b):
+    let sa = _bi_sign(a)
+    let sb = _bi_sign(b)
+    if sa != sb:
+        if sa < sb:
+            return -1
+        return 1
+    if sa == 0:
+        return 0
+    let c = _bi_cmp_abs(_bi_abs(a), _bi_abs(b))
+    if sa < 0:
+        return -c
+    return c
+
+fn _bi_string_from_digits(digits):
+    let out = ""
+    let i = len(digits) - 1
+    while i >= 0:
+        out += str(digits[i])
+        i -= 1
+    return out
+
+fn _bi_add_abs(a, b):
+    let digits = []
+    let i = len(a) - 1
+    let j = len(b) - 1
+    let carry = 0
+    while i >= 0 or j >= 0 or carry > 0:
+        let total = carry
+        if i >= 0:
+            total += ord(a[i]) - 48
+            i -= 1
+        if j >= 0:
+            total += ord(b[j]) - 48
+            j -= 1
+        push(digits, total % 10)
+        carry = total // 10
+    return _bi_string_from_digits(digits)
+
+fn _bi_sub_abs(a, b):
+    let digits = []
+    let i = len(a) - 1
+    let j = len(b) - 1
+    let borrow = 0
+    while i >= 0:
+        let total = (ord(a[i]) - 48) - borrow
+        if j >= 0:
+            total -= ord(b[j]) - 48
+            j -= 1
+        if total < 0:
+            total += 10
+            borrow = 1
+        else:
+            borrow = 0
+        push(digits, total)
+        i -= 1
+    return _bi_norm("", _bi_string_from_digits(digits))
+
+fn _bi_add(a, b):
+    let x = _bi_clean(a)
+    let y = _bi_clean(b)
+    let sx = _bi_sign(x)
+    let sy = _bi_sign(y)
+    if sx == 0:
+        return y
+    if sy == 0:
+        return x
+    if sx == sy:
+        return _bi_norm(_bi_sign_prefix(sx), _bi_add_abs(_bi_abs(x), _bi_abs(y)))
+    let c = _bi_cmp_abs(_bi_abs(x), _bi_abs(y))
+    if c == 0:
+        return "0"
+    if c > 0:
+        return _bi_norm(_bi_sign_prefix(sx), _bi_sub_abs(_bi_abs(x), _bi_abs(y)))
+    return _bi_norm(_bi_sign_prefix(sy), _bi_sub_abs(_bi_abs(y), _bi_abs(x)))
+
+fn _bi_sub(a, b):
+    return _bi_add(a, _bi_neg(_bi_clean(b)))
+
+fn _bi_mul_small_abs(a, k):
+    if k == 0 or a == "0":
+        return "0"
+    let digits = []
+    let i = len(a) - 1
+    let carry = 0
+    while i >= 0:
+        let total = (ord(a[i]) - 48) * k + carry
+        push(digits, total % 10)
+        carry = total // 10
+        i -= 1
+    while carry > 0:
+        push(digits, carry % 10)
+        carry = carry // 10
+    return _bi_norm("", _bi_string_from_digits(digits))
+
+fn _bi_add_small_abs(a, k):
+    if k == 0:
+        return a
+    let digits = []
+    let i = len(a) - 1
+    let carry = k
+    while i >= 0 or carry > 0:
+        let total = carry
+        if i >= 0:
+            total += ord(a[i]) - 48
+            i -= 1
+        push(digits, total % 10)
+        carry = total // 10
+    return _bi_norm("", _bi_string_from_digits(digits))
+
+fn _bi_mul_abs(a, b):
+    if a == "0" or b == "0":
+        return "0"
+    let result = []
+    let i = 0
+    while i < len(a) + len(b):
+        push(result, 0)
+        i += 1
+    i = len(a) - 1
+    while i >= 0:
+        let da = ord(a[i]) - 48
+        let j = len(b) - 1
+        while j >= 0:
+            let db = ord(b[j]) - 48
+            let slot = (len(a) - 1 - i) + (len(b) - 1 - j)
+            result[slot] += da * db
+            j -= 1
+        i -= 1
+    let carry = 0
+    let k = 0
+    while k < len(result):
+        let total = result[k] + carry
+        result[k] = total % 10
+        carry = total // 10
+        k += 1
+    while carry > 0:
+        push(result, carry % 10)
+        carry = carry // 10
+    return _bi_norm("", _bi_string_from_digits(result))
+
+fn _bi_mul(a, b):
+    let x = _bi_clean(a)
+    let y = _bi_clean(b)
+    let sign = _bi_sign(x) * _bi_sign(y)
+    return _bi_norm(_bi_sign_prefix(sign), _bi_mul_abs(_bi_abs(x), _bi_abs(y)))
+
+fn _bi_divmod_abs(a, b):
+    if b == "0":
+        error("bigint: division by zero")
+    if _bi_cmp_abs(a, b) < 0:
+        return ["0", a]
+    let quotient = ""
+    let remainder = "0"
+    for ch in a:
+        if remainder == "0":
+            remainder = ch
+        else:
+            remainder += ch
+        let digit = 0
+        while _bi_cmp_abs(remainder, b) >= 0:
+            remainder = _bi_sub_abs(remainder, b)
+            digit += 1
+        quotient += str(digit)
+    return [_bi_norm("", quotient), _bi_norm("", remainder)]
+
+fn _bi_divmod(a, b):
+    let x = _bi_clean(a)
+    let y = _bi_clean(b)
+    if _bi_sign(y) == 0:
+        error("bigint: division by zero")
+    let parts = _bi_divmod_abs(_bi_abs(x), _bi_abs(y))
+    let qsign = _bi_sign(x) * _bi_sign(y)
+    let rsign = _bi_sign(x)
+    return [_bi_norm(_bi_sign_prefix(qsign), parts[0]), _bi_norm(_bi_sign_prefix(rsign), parts[1])]
+
+fn _bi_div(a, b):
+    return _bi_divmod(a, b)[0]
+
+fn _bi_mod(a, b):
+    return _bi_divmod(a, b)[1]
+
+fn _bi_rem(a, b):
+    return _bi_mod(a, b)
+
+fn _bi_pow(base, exponent):
+    let exp = int(exponent)
+    if exp < 0:
+        error("bigint.pow(): negative exponent")
+    let result = "1"
+    let factor = _bi_clean(base)
+    let n = exp
+    while n > 0:
+        if n % 2 == 1:
+            result = _bi_mul(result, factor)
+        factor = _bi_mul(factor, factor)
+        n = n // 2
+    return result
+
+fn _bi_powmod(base, exponent, modulus):
+    let mod = _bi_clean(modulus)
+    if _bi_sign(mod) <= 0:
+        error("bigint.powmod(): modulus must be positive")
+    let exp = int(exponent)
+    if exp < 0:
+        error("bigint.powmod(): negative exponent")
+    let result = _bi_mod("1", mod)
+    let factor = _bi_mod(base, mod)
+    let n = exp
+    while n > 0:
+        if n % 2 == 1:
+            result = _bi_mod(_bi_mul(result, factor), mod)
+        factor = _bi_mod(_bi_mul(factor, factor), mod)
+        n = n // 2
+    return result
+
+fn _bi_factorial(n):
+    let value = int(n)
+    if value < 0:
+        error("bigint.factorial(): negative argument")
+    let result = "1"
+    let i = 2
+    while i <= value:
+        result = _bi_mul_small_abs(result, i)
+        i += 1
+    return result
+
+fn _bi_gcd(a, b):
+    let x = _bi_abs(_bi_clean(a))
+    let y = _bi_abs(_bi_clean(b))
+    while y != "0":
+        let t = _bi_mod(x, y)
+        x = y
+        y = t
+    return x
+
+fn _bi_lcm(a, b):
+    let x = _bi_abs(_bi_clean(a))
+    let y = _bi_abs(_bi_clean(b))
+    if x == "0" or y == "0":
+        return "0"
+    return _bi_div(_bi_mul(x, y), _bi_gcd(x, y))
+
+fn _bi_to_int(value):
+    let text = _bi_clean(value)
+    if len(_bi_abs(text)) > 18:
+        error("bigint.to_int(): value does not fit in an Iskra integer")
+    return int(text)
+
+fn _bi_to_base(value, base):
+    let text = _bi_clean(value)
+    let b = int(base)
+    if b < 2 or b > 36:
+        error("bigint.to_base(): base must be 2..36")
+    if text == "0":
+        return "0"
+    let sign = ""
+    let work = text
+    if work[0] == "-":
+        sign = "-"
+        work = slice(work, 1)
+    let out = ""
+    while work != "0":
+        let parts = _bi_divmod_abs(work, str(b))
+        work = parts[0]
+        out = _bi_digits[int(parts[1])] + out
+    return sign + out
+
+fn _bi_from_base(text, base):
+    let source = trim(str(text))
+    let b = int(base)
+    if b < 2 or b > 36:
+        error("bigint.from_base(): base must be 2..36")
+    let sign = ""
+    if len(source) > 0 and source[0] == "-":
+        sign = "-"
+        source = slice(source, 1)
+    let result = "0"
+    for ch in lower(source):
+        let digit = find(_bi_digits, ch)
+        if digit < 0 or digit >= b:
+            error("bigint.from_base(): invalid digit '" + ch + "'")
+        result = _bi_add_small_abs(_bi_mul_small_abs(result, b), digit)
+    return _bi_norm(sign, result)
+
+fn _bi_fib(n):
+    let value = int(n)
+    if value < 0:
+        error("bigint.fib(): negative argument")
+    let a = "0"
+    let b = "1"
+    let i = 0
+    while i < value:
+        let next = _bi_add(a, b)
+        a = b
+        b = next
+        i += 1
+    return a
+
+fn _bi_is_zero(value):
+    return _bi_clean(value) == "0"
+
+fn _bi_to_string(value):
+    return _bi_clean(value)
+
+let bigint = {
+    "add": _bi_add,
+    "sub": _bi_sub,
+    "mul": _bi_mul,
+    "div": _bi_div,
+    "mod": _bi_mod,
+    "divmod": _bi_divmod,
+    "pow": _bi_pow,
+    "powmod": _bi_powmod,
+    "factorial": _bi_factorial,
+    "gcd": _bi_gcd,
+    "lcm": _bi_lcm,
+    "compare": _bi_cmp,
+    "abs": _bi_abs,
+    "neg": _bi_neg,
+    "sign": _bi_sign,
+    "to_int": _bi_to_int,
+    "to_base": _bi_to_base,
+    "from_base": _bi_from_base,
+    "fib": _bi_fib,
+    "is_zero": _bi_is_zero,
+    "to_string": _bi_to_string
+}

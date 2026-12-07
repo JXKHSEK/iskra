@@ -1,0 +1,330 @@
+# svg.isk — dependency-free SVG charts and HTML dashboards.
+# import svg
+# write_file("chart.svg", svg.bar([3, 7, 2, 9], 640, 360))
+# svg.bar_to_file("bar.svg", [3, 7, 2, 9], 640, 360)
+# svg.dashboard("report.html", "Monthly report", [svg.bar(...), svg.line(...)])
+
+let _sv_colors = [    "#4f8ef7", "#34c38f", "#f5a623", "#e55353", "#8e6ff7", "#20c9c9", "#f06fb6", "#7a8b99"]
+
+fn _sv_fmt(value):
+    let rounded = round(value * 100) / 100
+    if abs(rounded - round(rounded)) < 0.000000001:
+        return str(int(round(rounded)))
+    return str(rounded)
+
+fn _sv_escape(text):
+    let out = replace(str(text), "&", "&amp;")
+    out = replace(out, "<", "&lt;")
+    out = replace(out, ">", "&gt;")
+    out = replace(out, "\"", "&quot;")
+    out = replace(out, "'", "&#39;")
+    return out
+
+fn _sv_header(width, height):
+    return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + str(width) + "\" height=\"" + str(height) + "\" viewBox=\"0 0 " + str(width) + " " + str(height) + "\" font-family=\"Segoe UI, Arial, sans-serif\">" + "<rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>"
+
+fn _sv_title(title, width, y):
+    if len(str(title)) == 0:
+        return ""
+    return "<text x=\"" + str(width // 2) + "\" y=\"" + str(y) + "\" text-anchor=\"middle\" font-size=\"18\" font-weight=\"600\" fill=\"#243044\">" + _sv_escape(title) + "</text>"
+
+fn _sv_axis_labels(low, high, left, top, plot_w, plot_h, steps):
+    let out = ""
+    let i = 0
+    while i <= steps:
+        let ratio = i / steps
+        let value = high - (high - low) * ratio
+        let y = top + plot_h * ratio
+        out += "<line x1=\"" + str(left) + "\" y1=\"" + str(y) + "\" x2=\"" + str(left + plot_w) + "\" y2=\"" + str(y) + "\" stroke=\"#e6eaf0\" stroke-width=\"1\"/>"
+        out += "<text x=\"" + str(left - 8) + "\" y=\"" + str(y + 4) + "\" text-anchor=\"end\" font-size=\"11\" fill=\"#6b7785\">" + _sv_fmt(value) + "</text>"
+        i += 1
+    return out
+
+fn _sv_bar_impl(values, title, width, height):
+    if len(values) == 0:
+        error("svg.bar(): values must not be empty")
+    let left = 58
+    let right = 24
+    let top = 46
+    let bottom = 42
+    let plot_w = width - left - right
+    let plot_h = height - top - bottom
+    if plot_w <= 0 or plot_h <= 0:
+        error("svg.bar(): canvas is too small")
+    let low = min(values)
+    let high = max(values)
+    if low > 0:
+        low = 0
+    if high < 0:
+        high = 0
+    let span = high - low
+    if span == 0:
+        span = 1
+    let zero_y = top + (high / span) * plot_h
+    let slot = plot_w / len(values)
+    let bar_w = slot * 0.68
+    let out = _sv_header(width, height)
+    out += _sv_title(title, width, 27)
+    out += _sv_axis_labels(low, high, left, top, plot_w, plot_h, 4)
+    out += "<line x1=\"" + str(left) + "\" y1=\"" + str(zero_y) + "\" x2=\"" + str(left + plot_w) + "\" y2=\"" + str(zero_y) + "\" stroke=\"#98a4b3\" stroke-width=\"1.5\"/>"
+    let i = 0
+    while i < len(values):
+        let value = values[i]
+        let y = top + ((high - value) / span) * plot_h
+        let bar_x = left + i * slot + (slot - bar_w) / 2
+        let bar_y = y
+        let bar_h = zero_y - y
+        if bar_h < 0:
+            bar_y = zero_y
+            bar_h = -bar_h
+        let color = _sv_colors[i % len(_sv_colors)]
+        out += "<rect x=\"" + str(bar_x) + "\" y=\"" + str(bar_y) + "\" width=\"" + str(bar_w) + "\" height=\"" + str(bar_h) + "\" rx=\"3\" fill=\"" + color + "\"/>"
+        let label_y = y - 7
+        if value < 0:
+            label_y = y + 16
+        out += "<text x=\"" + str(bar_x + bar_w / 2) + "\" y=\"" + str(label_y) + "\" text-anchor=\"middle\" font-size=\"11\" fill=\"#3d4a5c\">" + _sv_fmt(value) + "</text>"
+        out += "<text x=\"" + str(bar_x + bar_w / 2) + "\" y=\"" + str(top + plot_h + 20) + "\" text-anchor=\"middle\" font-size=\"11\" fill=\"#7b8794\">" + str(i + 1) + "</text>"
+        i += 1
+    out += "</svg>"
+    return out
+
+fn _sv_line_impl(values, title, width, height):
+    if len(values) == 0:
+        error("svg.line(): values must not be empty")
+    let left = 58
+    let right = 24
+    let top = 46
+    let bottom = 42
+    let plot_w = width - left - right
+    let plot_h = height - top - bottom
+    if plot_w <= 0 or plot_h <= 0:
+        error("svg.line(): canvas is too small")
+    let low = min(values)
+    let high = max(values)
+    if low == high:
+        low -= 1
+        high += 1
+    let span = high - low
+    let out = _sv_header(width, height)
+    out += _sv_title(title, width, 27)
+    out += _sv_axis_labels(low, high, left, top, plot_w, plot_h, 4)
+    let points = []
+    let i = 0
+    while i < len(values):
+        let x = left
+        if len(values) > 1:
+            x = left + plot_w * i / (len(values) - 1)
+        let y = top + ((high - values[i]) / span) * plot_h
+        push(points, _sv_fmt(x) + "," + _sv_fmt(y))
+        i += 1
+    let area = "M " + points[0] + " L " + join(points, " L ") + " L " + _sv_fmt(left + plot_w) + "," + _sv_fmt(top + plot_h) + " L " + _sv_fmt(left) + "," + _sv_fmt(top + plot_h) + " Z"
+    out += "<path d=\"" + area + "\" fill=\"#4f8ef7\" opacity=\"0.12\"/>"
+    out += "<polyline points=\"" + join(points, " ") + "\" fill=\"none\" stroke=\"#4f8ef7\" stroke-width=\"2.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>"
+    i = 0
+    while i < len(points):
+        let pair = split(points[i], ",")
+        out += "<circle cx=\"" + pair[0] + "\" cy=\"" + pair[1] + "\" r=\"3.5\" fill=\"#ffffff\" stroke=\"#4f8ef7\" stroke-width=\"2\"/>"
+        i += 1
+    out += "</svg>"
+    return out
+
+fn _sv_pie_impl(values, labels, width, height, donut):
+    if len(values) == 0:
+        error("svg.pie(): values must not be empty")
+    let total = 0.0
+    for value in values:
+        if value < 0:
+            error("svg.pie(): values must not be negative")
+        total += value
+    if total <= 0:
+        error("svg.pie(): total must be positive")
+    let cx = width * 0.36
+    let cy = height * 0.52
+    let radius = min(width, height) * 0.33
+    let inner = radius * 0.52
+    let out = _sv_header(width, height)
+    if donut:
+        out += _sv_title("", width, 27)
+    let angle = -PI / 2
+    let i = 0
+    while i < len(values):
+        let sweep = values[i] / total * 2 * PI
+        let end = angle + sweep
+        let x1 = cx + radius * cos(angle)
+        let y1 = cy + radius * sin(angle)
+        let x2 = cx + radius * cos(end)
+        let y2 = cy + radius * sin(end)
+        let large = "0"
+        if sweep > PI:
+            large = "1"
+        let color = _sv_colors[i % len(_sv_colors)]
+        if len(values) == 1:
+            out += "<circle cx=\"" + _sv_fmt(cx) + "\" cy=\"" + _sv_fmt(cy) + "\" r=\"" + _sv_fmt(radius) + "\" fill=\"" + color + "\"/>"
+            if donut:
+                out += "<circle cx=\"" + _sv_fmt(cx) + "\" cy=\"" + _sv_fmt(cy) + "\" r=\"" + _sv_fmt(inner) + "\" fill=\"#ffffff\"/>"
+        elif donut:
+            let ix1 = cx + inner * cos(angle)
+            let iy1 = cy + inner * sin(angle)
+            let ix2 = cx + inner * cos(end)
+            let iy2 = cy + inner * sin(end)
+            let path = "M " + _sv_fmt(x1) + "," + _sv_fmt(y1) + " A " + _sv_fmt(radius) + "," + _sv_fmt(radius) + " 0 " + large + " 1 " + _sv_fmt(x2) + "," + _sv_fmt(y2) + " L " + _sv_fmt(ix2) + "," + _sv_fmt(iy2) + " A " + _sv_fmt(inner) + "," + _sv_fmt(inner) + " 0 " + large + " 0 " + _sv_fmt(ix1) + "," + _sv_fmt(iy1) + " Z"
+            out += "<path d=\"" + path + "\" fill=\"" + color + "\" stroke=\"#ffffff\" stroke-width=\"1.5\"/>"
+        else:
+            let path = "M " + _sv_fmt(cx) + "," + _sv_fmt(cy) + " L " + _sv_fmt(x1) + "," + _sv_fmt(y1) + " A " + _sv_fmt(radius) + "," + _sv_fmt(radius) + " 0 " + large + " 1 " + _sv_fmt(x2) + "," + _sv_fmt(y2) + " Z"
+            out += "<path d=\"" + path + "\" fill=\"" + color + "\" stroke=\"#ffffff\" stroke-width=\"1.5\"/>"
+        let mid = angle + sweep / 2
+        let percent = _sv_fmt(values[i] / total * 100) + "%"
+        if sweep > 0.25:
+            let tx = cx + radius * 0.68 * cos(mid)
+            let ty = cy + radius * 0.68 * sin(mid)
+            out += "<text x=\"" + _sv_fmt(tx) + "\" y=\"" + _sv_fmt(ty + 4) + "\" text-anchor=\"middle\" font-size=\"11\" fill=\"#ffffff\" font-weight=\"600\">" + percent + "</text>"
+        angle = end
+        i += 1
+    let legend_x = cx + radius + 28
+    let legend_y = cy - (len(values) - 1) * 11
+    i = 0
+    while i < len(values):
+        let color = _sv_colors[i % len(_sv_colors)]
+        let y = legend_y + i * 22
+        out += "<rect x=\"" + _sv_fmt(legend_x) + "\" y=\"" + _sv_fmt(y - 9) + "\" width=\"12\" height=\"12\" rx=\"2\" fill=\"" + color + "\"/>"
+        let name = str(i + 1)
+        if i < len(labels):
+            name = labels[i]
+        out += "<text x=\"" + _sv_fmt(legend_x + 18) + "\" y=\"" + _sv_fmt(y + 1) + "\" font-size=\"12\" fill=\"#3d4a5c\">" + _sv_escape(name) + "</text>"
+        i += 1
+    out += "</svg>"
+    return out
+
+fn _sv_value_to_label(value):
+    return value
+
+fn _sv_bar(values, width, height):
+    return _sv_bar_impl(values, "", width, height)
+
+fn _sv_bar_title(values, title, width, height):
+    return _sv_bar_impl(values, title, width, height)
+
+fn _sv_line(values, width, height):
+    return _sv_line_impl(values, "", width, height)
+
+fn _sv_line_title(values, title, width, height):
+    return _sv_line_impl(values, title, width, height)
+
+fn _sv_pie(values, width, height):
+    let labels = []
+    let i = 0
+    while i < len(values):
+        push(labels, str(i + 1))
+        i += 1
+    return _sv_pie_impl(values, labels, width, height, false)
+
+fn _sv_pie_labels(values, labels, width, height):
+    return _sv_pie_impl(values, labels, width, height, false)
+
+fn _sv_donut(values, width, height):
+    let labels = []
+    let i = 0
+    while i < len(values):
+        push(labels, str(i + 1))
+        i += 1
+    return _sv_pie_impl(values, labels, width, height, true)
+
+fn _sv_sparkline(values, width, height):
+    if len(values) == 0:
+        error("svg.sparkline(): values must not be empty")
+    let low = min(values)
+    let high = max(values)
+    if low == high:
+        low -= 1
+        high += 1
+    let span = high - low
+    let left = 8
+    let top = 8
+    let plot_w = width - 16
+    let plot_h = height - 16
+    let points = []
+    let i = 0
+    while i < len(values):
+        let x = left
+        if len(values) > 1:
+            x = left + plot_w * i / (len(values) - 1)
+        let y = top + ((high - values[i]) / span) * plot_h
+        push(points, _sv_fmt(x) + "," + _sv_fmt(y))
+        i += 1
+    let out = _sv_header(width, height)
+    out += "<polyline points=\"" + join(points, " ") + "\" fill=\"none\" stroke=\"#34c38f\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>"
+    let last = split(points[len(points) - 1], ",")
+    out += "<circle cx=\"" + last[0] + "\" cy=\"" + last[1] + "\" r=\"3\" fill=\"#34c38f\"/>"
+    out += "</svg>"
+    return out
+
+fn _sv_scatter(xs, ys, width, height):
+    if len(xs) != len(ys) or len(xs) == 0:
+        error("svg.scatter(): equal, non-empty lists required")
+    let left = 58
+    let right = 24
+    let top = 30
+    let bottom = 42
+    let plot_w = width - left - right
+    let plot_h = height - top - bottom
+    let x_low = min(xs)
+    let x_high = max(xs)
+    let y_low = min(ys)
+    let y_high = max(ys)
+    if x_low == x_high:
+        x_low -= 1
+        x_high += 1
+    if y_low == y_high:
+        y_low -= 1
+        y_high += 1
+    let out = _sv_header(width, height)
+    out += _sv_axis_labels(y_low, y_high, left, top, plot_w, plot_h, 4)
+    let i = 0
+    while i < len(xs):
+        let x = left + (xs[i] - x_low) / (x_high - x_low) * plot_w
+        let y = top + (y_high - ys[i]) / (y_high - y_low) * plot_h
+        out += "<circle cx=\"" + _sv_fmt(x) + "\" cy=\"" + _sv_fmt(y) + "\" r=\"4\" fill=\"#8e6ff7\" opacity=\"0.8\"/>"
+        i += 1
+    out += "</svg>"
+    return out
+
+fn _sv_save(path, content):
+    write_file(path, content)
+    return path
+
+fn _sv_bar_to_file(path, values, width, height):
+    return _sv_save(path, _sv_bar(values, width, height))
+
+fn _sv_line_to_file(path, values, width, height):
+    return _sv_save(path, _sv_line(values, width, height))
+
+fn _sv_pie_to_file(path, values, width, height):
+    return _sv_save(path, _sv_pie(values, width, height))
+
+fn _sv_page(title, charts):
+    let body = ""
+    for chart in charts:
+        body += "<div class=\"card\">" + chart + "</div>\n"
+    return "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>" + _sv_escape(title) + "</title><style>" + "body{font-family:Segoe UI,Arial,sans-serif;background:#eef2f7;margin:0;padding:28px;color:#243044}" + "h1{font-size:24px;margin:0 0 20px}.card{background:#fff;border-radius:14px;padding:14px;margin:0 0 20px;" + "box-shadow:0 8px 24px rgba(36,48,68,.10);display:inline-block;max-width:100%}" + "</style></head><body><h1>" + _sv_escape(title) + "</h1>\n" + body + "</body></html>"
+
+fn _sv_dashboard(path, title, charts):
+    write_file(path, _sv_page(title, charts))
+    return path
+
+let svg = {
+    "bar": _sv_bar,
+    "bar_title": _sv_bar_title,
+    "line": _sv_line,
+    "line_title": _sv_line_title,
+    "pie": _sv_pie,
+    "pie_labels": _sv_pie_labels,
+    "donut": _sv_donut,
+    "sparkline": _sv_sparkline,
+    "scatter": _sv_scatter,
+    "save": _sv_save,
+    "bar_to_file": _sv_bar_to_file,
+    "line_to_file": _sv_line_to_file,
+    "pie_to_file": _sv_pie_to_file,
+    "page": _sv_page,
+    "dashboard": _sv_dashboard
+}

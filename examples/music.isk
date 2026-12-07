@@ -1,0 +1,17 @@
+# Music playback demo.
+# tone.wav lives next to this file; when running from the project root we
+# fall back to examples/tone.wav.
+let path = "tone.wav"
+if not file_exists(path):
+    path = "examples/tone.wav"
+
+if not file_exists(path):
+    print("tone.wav not found — put any .wav next to this script")
+else:
+    print("playing:", music.play(path, false))
+    sleep(0.2)
+    print("playing?", music.playing())
+    music.volume(0.6)
+    sleep(0.6)
+    music.stop()
+    print("music stopped")

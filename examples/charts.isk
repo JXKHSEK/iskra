@@ -1,0 +1,52 @@
+# charts.isk — an analytics dashboard generated with only Iskra.
+# Run from the project root:  iskra.exe examples\charts.isk
+# Then open:  charts\report.html
+
+import svg
+import stats
+import bigint
+import crypto
+import datetime
+import table
+
+let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+let sales = [12, 18, 15, 22, 28, 31, 27, 35, 30, 38, 42, 47]
+let visitors = [120, 145, 138, 172, 210, 236, 228, 265, 248, 290, 318, 350]
+
+let summary = stats.describe(sales)
+let visitors_summary = stats.describe(visitors)
+let regression = stats.linear_regression(range(1, 13), sales)
+
+let bar = svg.bar_title(sales, "Monthly sales (thousands)", 760, 400)
+let line = svg.line_title(visitors, "Monthly visitors", 760, 400)
+let q1 = sales[0] + sales[1] + sales[2]
+let q2 = sales[3] + sales[4] + sales[5]
+let q3 = sales[6] + sales[7] + sales[8]
+let q4 = sales[9] + sales[10] + sales[11]
+let pie = svg.pie_labels([q1, q2, q3, q4], ["Q1", "Q2", "Q3", "Q4"], 560, 380)
+let donut = svg.donut([q1, q2, q3, q4], 560, 380)
+let spark = svg.sparkline(visitors, 320, 64)
+
+let dashboard = svg.page("Iskra Analytics — 2026", [bar, line, pie, donut])
+make_dir("charts")
+write_file("charts/sales.svg", bar)
+write_file("charts/visitors.svg", line)
+write_file("charts/quarters.svg", pie)
+write_file("charts/quarters_donut.svg", donut)
+write_file("charts/report.html", dashboard)
+
+print("Iskra analytics demo")
+print("generated at:", datetime.format(datetime.now()))
+print()
+let summary_rows = [["mean", summary["mean"]], ["median", summary["median"]], ["stddev", summary["stddev"]], ["min", summary["min"]], ["max", summary["max"]], ["trend per month", regression["slope"]]]
+print("sales:", table.render(["metric", "value"], summary_rows))
+print()
+print("visitors mean:", visitors_summary["mean"], "max:", visitors_summary["max"])
+print("sparkline bytes:", len(spark))
+print()
+print("sha256(Iskra) =", crypto.sha256_hex("Iskra"))
+print("2^256 =", bigint.pow("2", 256))
+print("100! digits =", len(bigint.factorial(100)))
+print("7^560 mod 561 =", bigint.powmod("7", 560, "561"))
+print()
+print("wrote charts/report.html and 4 SVG files")

@@ -1,0 +1,36 @@
+# random.isk — random list helpers built on rand()/randint().
+# import random
+
+fn _rnd_choice(xs):
+    if len(xs) == 0:
+        error("choice() on empty list")
+    return xs[randint(0, len(xs) - 1)]
+
+fn _rnd_shuffle(xs):
+    let out = slice(xs)
+    let i = len(out) - 1
+    while i > 0:
+        let j = randint(0, i)
+        let tmp = out[i]
+        out[i] = out[j]
+        out[j] = tmp
+        i -= 1
+    return out
+
+fn _rnd_sample(xs, count):
+    if count < 0:
+        count = 0
+    if count > len(xs):
+        count = len(xs)
+    let shuffled = _rnd_shuffle(xs)
+    return slice(shuffled, 0, count)
+
+fn _rnd_chance(probability):
+    return rand() < probability
+
+let random = {
+    "choice": _rnd_choice,
+    "shuffle": _rnd_shuffle,
+    "sample": _rnd_sample,
+    "chance": _rnd_chance
+}

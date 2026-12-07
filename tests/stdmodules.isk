@@ -1,0 +1,80 @@
+# Standard library modules smoke test.
+# Run from the project root:  iskra.exe tests\stdmodules.isk
+
+import strings
+import collections
+import path
+import random
+import mathx
+import json
+import set
+import algo
+import os
+
+print("starts:", strings.starts_with("iskra", "is"))
+print("ends:", strings.ends_with("iskra", "ra"))
+print("pad:", strings.pad_left("7", 3, "0"))
+print("title:", strings.title("hello iskra"))
+print("strip:", strings.strip_suffix("file.isk", ".isk"))
+
+let xs = [1, 2, 3, 4, 5]
+print("chunk:", collections.chunk(xs, 2))
+print("flatten:", collections.flatten([[1, 2], [3], 4]))
+print("zip:", collections.zip([1, 2], ["a", "b"]))
+print("take:", collections.take(xs, 2))
+print("last:", collections.last(xs))
+
+print("join:", path.join("examples", "3d.isk"))
+print("base:", path.basename("examples/3d.isk"))
+print("dir:", path.dirname("examples/3d.isk"))
+print("ext:", path.extension("examples/3d.isk"))
+print("stem:", path.stem("examples/3d.isk"))
+
+print("gcd:", mathx.gcd(54, 24))
+print("lcm:", mathx.lcm(6, 8))
+print("fact:", mathx.factorial(6))
+print("prime:", mathx.is_prime(97), mathx.is_prime(98))
+print("clamp:", mathx.clamp(15, 0, 10))
+print("dist:", mathx.distance(0.0, 0.0, 3.0, 4.0))
+
+seed(42)
+print("choice:", random.choice([1, 2, 3]))
+print("shuffle:", random.shuffle([1, 2, 3, 4]))
+print("sample:", random.sample([1, 2, 3, 4], 2))
+
+let encoded = json.encode({"name": "Iskra", "ok": true, "items": [1, 2.5, nil]})
+print("json:", encoded)
+let decoded = json.decode(encoded)
+print("decoded name:", decoded["name"])
+print("decoded item:", decoded["items"][1])
+print("decoded ok:", decoded["ok"])
+
+let sa = [1, 2, 3, 3]
+let sb = [3, 4]
+print("set add:", set.add(sa, 5))
+print("set union:", set.union(sa, sb))
+print("set inter:", set.intersection(sa, sb))
+print("set diff:", set.difference(sa, sb))
+print("set sym:", set.symmetric_difference([1, 2], [2, 3]))
+print("subset:", set.is_subset([1, 2], [1, 2, 3]), set.is_subset([1, 4], [1, 2, 3]))
+
+fn _t_double(x):
+    return x * 2
+
+fn _t_even(x):
+    return x % 2 == 0
+
+fn _t_add(a, b):
+    return a + b
+
+print("algo map:", algo.map(xs, _t_double))
+print("algo filter:", algo.filter(xs, _t_even))
+print("algo reduce:", algo.reduce(xs, _t_add, 0))
+print("algo any:", algo.any(xs, _t_even), algo.all(xs, _t_even))
+print("algo find:", algo.find(xs, _t_even))
+print("algo bsearch:", algo.binary_search([1, 3, 5, 7, 9], 7))
+print("algo zip_with:", algo.zip_with([1, 2, 3], [10, 20, 30], _t_add))
+
+print("os name:", os.name(), os.arch())
+print("os windows:", os.is_windows())
+print("os info:", os.info())

@@ -1,0 +1,165 @@
+gfx.init(0, 0, "Beat Saber")
+gfx.set_fps(60)
+let W = float(gfx.width())
+let H = float(gfx.height())
+if W <= 0.0: W = 1080.0
+if H <= 0.0: H = 1920.0
+
+let mode = 0; let t = 0.0; let dur = 60.0; let paused = false
+let score = 0; let combo = 0; let pulse = 0.0; let last_sw = -1.0
+let auto_b = []; let cust_b = []; let parts = []; let trail = []
+let pmx = 0.0; let pmy = 0.0; let was_t = false; let pspd = 0.0
+let hx = W * 0.5; let hy = H * 0.32; let hit_y = H * 0.78
+let lw = (W * 0.88) / 4.0; let sx = W * 0.06
+let snd = ""; if file_exists("music.mp3"): snd = "music.mp3"
+elif file_exists("music.wav"): snd = "music.wav"
+
+fn clamp(v, a, b):
+    if v < a: return a
+    if v > b: return b
+    return v
+
+fn boom(x, y, c):
+    for i in range(14):
+        let a = rand() * TAU; let sp = W * (0.15 + rand() * 0.3)
+        push(parts, {"x": x, "y": y, "vx": cos(a)*sp, "vy": sin(a)*sp, "c": c, "l": 0.35})
+
+fn gen():
+    auto_b = []; let c = 1.5; let st = 60.0 / 128.0
+    while c < dur - 2.0:
+        push(auto_b, {"t": c, "l": randint(0, 1), "tp": 0, "d": randint(0, 3), "st": 0, "sl": 0.0})
+        if rand() > 0.35: push(auto_b, {"t": c + st*0.5, "l": randint(2, 3), "tp": 1, "d": randint(0, 3), "st": 0, "sl": 0.0})
+        c += st
+
+fn reset():
+    t = 0.0; score = 0; combo = 0; paused = false; trail = []
+    if snd != "": music.stop(); music.play(snd, false)
+    if mode == 1: cust_b = []; last_sw = -1.0
+    else:
+        let arr = auto_b; if mode == 2: arr = cust_b
+        for b in arr: b.st = 0; b.sl = 0.0
+
+fn ok_dir(d, dx, dy):
+    let m = W * 0.004
+    if d == 0: return dy < -m and abs(dy) > abs(dx)*0.6
+    if d == 1: return dy > m and abs(dy) > abs(dx)*0.6
+    if d == 2: return dx < -m and abs(dx) > abs(dy)*0.6
+    return dx > m and abs(dx) > abs(dy)*0.6
+
+fn arrow(cx, cy, s, d):
+    let w = gfx.color(255, 255, 255); let r = s * 0.28
+    if d == 0: gfx.triangle(cx, cy - r, cx - r, cy + r*0.7, cx + r, cy + r*0.7, w)
+    elif d == 1: gfx.triangle(cx, cy + r, cx + r, cy - r*0.7, cx - r, cy - r*0.7, w)
+    elif d == 2: gfx.triangle(cx - r, cy, cx + r*0.7, cy + r, cx + r*0.7, cy - r, w)
+    else: gfx.triangle(cx + r, cy, cx - r*0.7, cy - r, cx - r*0.7, cy + r, w)
+
+if snd != "":
+    music.play(snd, false)
+    if music.length() > 5.0: dur = music.length()
+gen()
+
+while not gfx.should_close():
+    let dt = min(gfx.dt(), 0.05)
+    let tch = gfx.mouse_button(0); let tap = gfx.mouse_pressed(0)
+    let mx = gfx.mouse_x(); let my = gfx.mouse_y()
+    if tch and not was_t: pmx = mx; pmy = my; trail = []
+    let dx = 0.0; let dy = 0.0; let spd = 0.0
+    if tch:
+        dx = mx - pmx; dy = my - pmy
+        spd = sqrt(dx*dx + dy*dy) / max(dt, 0.001)
+        push(trail, {"x": mx, "y": my})
+        if len(trail) > 9: remove(trail, 0)
+    elif len(trail) > 0: remove(trail, 0)
+
+    let bw = (W - 50.0) / 4.0; let bh = H * 0.055
+    if tap and my >= 15.0 and my <= 15.0 + bh:
+        let idx = int((mx - 10.0) / (bw + 10.0))
+        if idx == 0: mode = 0; gen(); reset()
+        elif idx == 1: mode = 1; reset()
+        elif idx == 2 and len(cust_b) > 0: mode = 2; reset()
+        elif idx == 3:
+            paused = not paused
+            if snd != "":
+                if paused: music.pause()
+                else: music.resume()
+
+    if not paused:
+        if snd != "" and music.playing(): t = music.position()
+        else: t += dt
+        if t > dur: reset()
+
+    pulse = max(0.0, pulse - dt * 3.5)
+    let i = len(parts) - 1
+    while i >= 0:
+        let p = parts[i]; p.x += p.vx*dt; p.y += p.vy*dt; p.vy += H*0.6*dt; p.l -= dt
+        if p.l <= 0.0: remove(parts, i)
+        i -= 1
+
+    let lane = int(clamp(floor((mx - sx) / lw), 0, 3))
+    if mode == 1 and tch and not paused and my > bh + 30.0 and spd > W*0.75 and spd > pspd*1.2 and t - last_sw >= 0.18:
+        let tp = 1; if lane <= 1: tp = 0
+        let d = 3
+        if abs(dy) > abs(dx):
+            d = 1; if dy < 0: d = 0
+        elif dx < 0: d = 2
+        push(cust_b, {"t": t, "l": lane, "tp": tp, "d": d, "st": 0, "sl": 0.0})
+        let c =; if tp == 0: c = [255, 45, 85]
+        boom(sx + (lane + 0.5)*lw, hit_y, c); last_sw = t; pulse = 0.9
+    pspd = spd
+
+    gfx.begin()
+    let bg = int(pulse * 25.0)
+    if mode == 1: gfx.clear(24 + bg, 10, 18)
+    else: gfx.clear(10 + bg, 10, 18 + bg)
+
+    for l in range(5):
+        let bx = sx + l*lw
+        gfx.line(hx + (bx - hx)*0.12, hy, bx, H, gfx.rgba(40, 50, 80, 160))
+    gfx.line(sx - 20.0, hit_y, sx + lw*4.0 + 20.0, hit_y, gfx.rgba(0, 220, 255, 170))
+
+    let act = auto_b; if mode == 2: act = cust_b; elif mode == 1: act = []
+    let miss = false
+    for b in act:
+        let td = b.t - t
+        if td > 1.5 or td < -0.35: continue
+        let z = (1.0 - td / 1.5)**2
+        let cx = hx + (sx + (b.l + 0.5)*lw - hx) * (0.12 + 0.88*z)
+        let cy = hy + (hit_y - hy) * z
+        let sz = 16.0 + lw * 0.72 * z
+        let c =; if b.tp == 0: c = [255, 45, 85]
+
+        if b.st == 0:
+            if abs(td) <= 0.18 and not paused and tch and abs(mx - cx) < sz*0.95 and abs(my - cy) < sz*0.95 and spd > W*0.18 and ok_dir(b.d, dx, dy):
+                b.st = 1; b.sl = 0.25; combo += 1; score += 100 * (1 + combo // 10); pulse = 1.0; boom(cx, cy, c)
+            elif td < -0.18: miss = true
+
+        if b.st == 0:
+            gfx.rect(cx - sz*0.5, cy - sz*0.5, sz, sz, gfx.color(c[0], c[1], c[2]))
+            arrow(cx, cy, sz, b.d)
+        elif b.st == 1 and b.sl > 0.0:
+            b.sl -= dt; let off = (0.25 - b.sl) * W * 0.2
+            let col = gfx.rgba(c[0], c[1], c[2], int(clamp(b.sl*4.0, 0.0, 1.0)*255))
+            gfx.rect(cx - sz*0.5 - off, cy - sz*0.5, sz*0.45, sz, col)
+            gfx.rect(cx + sz*0.05 + off, cy - sz*0.5, sz*0.45, sz, col)
+    if miss: reset()
+
+    for p in parts:
+        gfx.circle(p.x, p.y, W * 0.014 * p.l, gfx.rgba(p.c[0], p.c[1], p.c[2], int(clamp(p.l*2.8, 0.0, 1.0)*255)))
+    for k in range(len(trail) - 1):
+        gfx.line(trail[k].x, trail[k].y, trail[k+1].x, trail[k+1].y, gfx.rgba(0, 255, 220, int((float(k+1)/len(trail))*255)))
+
+    let btns = ["AUTO", "REC", f"PLAY({len(cust_b)})", "PAUSE"]
+    for k in range(4):
+        let bx = 10.0 + k * (bw + 10.0)
+        let bc = gfx.rgba(40, 60, 100, 200)
+        if k == mode: bc = gfx.rgba(0, 180, 220, 230)
+        gfx.rect(bx, 15.0, bw, bh, bc)
+        gfx.text(bx + 10.0, 15.0 + bh*0.25, btns[k], int(clamp(W*0.025, 14.0, 26.0)), gfx.color(255, 255, 255))
+
+    let hud = f"SCORE: {score} | {combo}x"; if mode == 1: hud = f"SWINGS: {len(cust_b)}"
+    gfx.text(20.0, bh + 30.0, hud, int(clamp(W*0.035, 18.0, 36.0)), gfx.color(255, 255, 255))
+    if paused: gfx.text(W*0.36, H*0.48, "PAUSED", int(W*0.06), gfx.color(255, 220, 80))
+
+    pmx = mx; pmy = my; was_t = tch
+    gfx.end()
+gfx.close()

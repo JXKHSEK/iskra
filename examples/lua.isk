@@ -1,0 +1,27 @@
+# Lua 5.4 встроен в Iskra: lua.run / eval / call / get / set / do_file.
+
+print("Lua:", lua.version())
+
+lua.run("function greet(name) return 'Привет, ' .. name end")
+print(lua.call("greet", ["Iskra"]))
+
+print("2^10 =", lua.eval("2 ^ 10"))
+print("string:", lua.eval("string.upper('iskra')"))
+
+# Iskra -> Lua.
+lua.set("values", [3, 1, 2])
+lua.run("table.sort(values)")
+print("sorted:", lua.get("values"))
+
+# Lua table -> Iskra map.
+let point = lua.eval("{x = 10, y = 20}")
+print("point.x =", point["x"], "point.y =", point["y"])
+
+# Файл выполняет только Iskra: сам Lua не имеет доступа к io/os.
+write_file("demo.lua", "from_lua = 42\n")
+lua.do_file("demo.lua")
+print("from_lua =", lua.get("from_lua"))
+remove_file("demo.lua")
+
+lua.reset()
+print("после reset:", lua.get("from_lua"))

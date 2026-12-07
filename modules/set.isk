@@ -1,0 +1,73 @@
+# set.isk — set operations on Iskra lists (order is preserved, duplicates removed).
+# import set
+# print(set.union([1, 2], [2, 3]))   # [1, 2, 3]
+
+fn _set_push_unique(out, value):
+    if not contains(out, value):
+        push(out, value)
+
+fn _set_add(xs, value):
+    let out = []
+    for x in xs:
+        _set_push_unique(out, x)
+    _set_push_unique(out, value)
+    return out
+
+fn _set_remove(xs, value):
+    let out = []
+    for x in xs:
+        if x != value:
+            _set_push_unique(out, x)
+    return out
+
+fn _set_union(a, b):
+    let out = []
+    for x in a:
+        _set_push_unique(out, x)
+    for x in b:
+        _set_push_unique(out, x)
+    return out
+
+fn _set_intersection(a, b):
+    let out = []
+    for x in a:
+        if contains(b, x):
+            _set_push_unique(out, x)
+    return out
+
+fn _set_difference(a, b):
+    let out = []
+    for x in a:
+        if not contains(b, x):
+            _set_push_unique(out, x)
+    return out
+
+fn _set_symmetric_difference(a, b):
+    return _set_union(_set_difference(a, b), _set_difference(b, a))
+
+fn _set_is_subset(a, b):
+    for x in a:
+        if not contains(b, x):
+            return false
+    return true
+
+fn _set_is_superset(a, b):
+    return _set_is_subset(b, a)
+
+fn _set_is_disjoint(a, b):
+    for x in a:
+        if contains(b, x):
+            return false
+    return true
+
+let set = {
+    "add": _set_add,
+    "remove": _set_remove,
+    "union": _set_union,
+    "intersection": _set_intersection,
+    "difference": _set_difference,
+    "symmetric_difference": _set_symmetric_difference,
+    "is_subset": _set_is_subset,
+    "is_superset": _set_is_superset,
+    "is_disjoint": _set_is_disjoint
+}

@@ -1,0 +1,83 @@
+# path.isk — portable path helpers (uses '/' internally).
+# import path
+# print(path.join("examples", "3d.isk"))
+
+fn _path_last_index(s, ch):
+    let found = -1
+    for i in range(len(s)):
+        if s[i] == ch:
+            found = i
+    return found
+
+fn _path_normalize(p):
+    let out = replace(p, "\\", "/")
+    while find(out, "//") >= 0:
+        out = replace(out, "//", "/")
+    return out
+
+fn _path_join(a, b):
+    if len(a) == 0:
+        return _path_normalize(b)
+    if len(b) == 0:
+        return _path_normalize(a)
+    let left = _path_normalize(a)
+    let right = _path_normalize(b)
+    if right[0] == "/":
+        return right
+    if left[len(left) - 1] == "/":
+        return left + right
+    return left + "/" + right
+
+fn _path_join_all(parts):
+    let out = ""
+    for part in parts:
+        out = _path_join(out, part)
+    return out
+
+fn _path_basename(p):
+    let s = _path_normalize(p)
+    let i = _path_last_index(s, "/")
+    return slice(s, i + 1)
+
+fn _path_dirname(p):
+    let s = _path_normalize(p)
+    let i = _path_last_index(s, "/")
+    if i < 0:
+        return "."
+    if i == 0:
+        return "/"
+    return slice(s, 0, i)
+
+fn _path_extension(p):
+    let name = _path_basename(p)
+    let i = _path_last_index(name, ".")
+    if i <= 0:
+        return ""
+    return slice(name, i)
+
+fn _path_stem(p):
+    let name = _path_basename(p)
+    let i = _path_last_index(name, ".")
+    if i <= 0:
+        return name
+    return slice(name, 0, i)
+
+fn _path_is_absolute(p):
+    if len(p) == 0:
+        return false
+    if p[0] == "/" or p[0] == "\\":
+        return true
+    if len(p) >= 2 and p[1] == ":":
+        return true
+    return false
+
+let path = {
+    "normalize": _path_normalize,
+    "join": _path_join,
+    "join_all": _path_join_all,
+    "basename": _path_basename,
+    "dirname": _path_dirname,
+    "extension": _path_extension,
+    "stem": _path_stem,
+    "is_absolute": _path_is_absolute
+}

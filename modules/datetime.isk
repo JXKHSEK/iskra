@@ -1,0 +1,399 @@
+# datetime.isk — calendar and time arithmetic (UTC based, portable).
+# import datetime
+# print(datetime.format(0))                  # 1970-01-01 00:00:00
+# print(datetime.parse("2026-12-07 12:30:00"))
+# print(datetime.add_days(datetime.now(), 30))
+
+let _dt_months = [    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+let _dt_months_short = [    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+let _dt_weekdays = [    "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+let _dt_weekdays_short = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+fn _dt_pad2(n):
+    if n < 10:
+        return "0" + str(n)
+    return str(n)
+
+fn _dt_pad4(n):
+    let text = str(n)
+    while len(text) < 4:
+        text = "0" + text
+    return text
+
+fn _dt_is_leap(year):
+    return (year % 4 == 0 and year % 100 != 0) or year % 400 == 0
+
+fn _dt_days_in_month(year, month):
+    if month == 2:
+        if _dt_is_leap(year):
+            return 29
+        return 28
+    if month == 4 or month == 6 or month == 9 or month == 11:
+        return 30
+    return 31
+
+fn _dt_days_from_civil(year, month, day):
+    let y = year
+    if month <= 2:
+        y -= 1
+    let era = y // 400
+    let yoe = y - era * 400
+    let mp = month
+    if month > 2:
+        mp -= 3
+    else:
+        mp += 9
+    let doy = (153 * mp + 2) // 5 + day - 1
+    let doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+    return era * 146097 + doe - 719468
+
+fn _dt_civil_from_days(z):
+    let days = z + 719468
+    let era = days // 146097
+    let doe = days - era * 146097
+    let yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+    let year = yoe + era * 400
+    let doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+    let mp = (5 * doy + 2) // 153
+    let day = doy - (153 * mp + 2) // 5 + 1
+    let month = mp
+    if mp < 10:
+        month += 3
+    else:
+        month -= 9
+    if month <= 2:
+        year += 1
+    return [year, month, day]
+
+fn _dt_split(ts):
+    let total = floor(ts)
+    let days = total // 86400
+    let rem = total % 86400
+    let ymd = _dt_civil_from_days(days)
+    let hour = rem // 3600
+    let minute = (rem % 3600) // 60
+    let second = rem % 60
+    return [ymd[0], ymd[1], ymd[2], hour, minute, second, days, rem]
+
+fn _dt_timestamp(year, month, day, hour, minute, second):
+    return _dt_days_from_civil(year, month, day) * 86400 + hour * 3600 + minute * 60 + second
+
+fn _dt_now():
+    return int(time())
+
+fn _dt_year(ts):
+    return _dt_split(ts)[0]
+
+fn _dt_month(ts):
+    return _dt_split(ts)[1]
+
+fn _dt_day(ts):
+    return _dt_split(ts)[2]
+
+fn _dt_hour(ts):
+    return _dt_split(ts)[3]
+
+fn _dt_minute(ts):
+    return _dt_split(ts)[4]
+
+fn _dt_second(ts):
+    return _dt_split(ts)[5]
+
+fn _dt_weekday(ts):
+    let days = _dt_split(ts)[6]
+    return (days + 4) % 7
+
+fn _dt_weekday_name(ts):
+    return _dt_weekdays[_dt_weekday(ts)]
+
+fn _dt_weekday_short(ts):
+    return _dt_weekdays_short[_dt_weekday(ts)]
+
+fn _dt_month_name(month):
+    if month < 1 or month > 12:
+        error("month_name(): month must be 1..12")
+    return _dt_months[month - 1]
+
+fn _dt_month_short(month):
+    if month < 1 or month > 12:
+        error("month_short(): month must be 1..12")
+    return _dt_months_short[month - 1]
+
+fn _dt_format(ts):
+    let p = _dt_split(ts)
+    return _dt_pad4(p[0]) + "-" + _dt_pad2(p[1]) + "-" + _dt_pad2(p[2]) + " " + _dt_pad2(p[3]) + ":" + _dt_pad2(p[4]) + ":" + _dt_pad2(p[5])
+
+fn _dt_format_date(ts):
+    let p = _dt_split(ts)
+    return _dt_pad4(p[0]) + "-" + _dt_pad2(p[1]) + "-" + _dt_pad2(p[2])
+
+fn _dt_format_time(ts):
+    let p = _dt_split(ts)
+    return _dt_pad2(p[3]) + ":" + _dt_pad2(p[4]) + ":" + _dt_pad2(p[5])
+
+fn _dt_format_iso(ts):
+    return _dt_format_date(ts) + "T" + _dt_format_time(ts) + "Z"
+
+fn _dt_format_custom(ts, pattern):
+    let p = _dt_split(ts)
+    let year = p[0]
+    let month = p[1]
+    let day = p[2]
+    let hour = p[3]
+    let minute = p[4]
+    let second = p[5]
+    let pieces = []
+    let i = 0
+    while i < len(pattern):
+        let rest = slice(pattern, i)
+        if len(rest) >= 4 and slice(rest, 0, 4) == "YYYY":
+            push(pieces, _dt_pad4(year))
+            i += 4
+        elif len(rest) >= 4 and slice(rest, 0, 4) == "MMMM":
+            push(pieces, _dt_months[month - 1])
+            i += 4
+        elif len(rest) >= 4 and slice(rest, 0, 4) == "dddd":
+            push(pieces, _dt_weekdays[_dt_weekday(ts)])
+            i += 4
+        elif len(rest) >= 3 and slice(rest, 0, 3) == "MMM":
+            push(pieces, _dt_months_short[month - 1])
+            i += 3
+        elif len(rest) >= 3 and slice(rest, 0, 3) == "ddd":
+            push(pieces, _dt_weekdays_short[_dt_weekday(ts)])
+            i += 3
+        elif len(rest) >= 2 and slice(rest, 0, 2) == "YY":
+            push(pieces, _dt_pad4(year)[2])
+            push(pieces, _dt_pad4(year)[3])
+            i += 2
+        elif len(rest) >= 2 and slice(rest, 0, 2) == "MM":
+            push(pieces, _dt_pad2(month))
+            i += 2
+        elif len(rest) >= 2 and slice(rest, 0, 2) == "DD":
+            push(pieces, _dt_pad2(day))
+            i += 2
+        elif len(rest) >= 2 and slice(rest, 0, 2) == "hh":
+            push(pieces, _dt_pad2(hour))
+            i += 2
+        elif len(rest) >= 2 and slice(rest, 0, 2) == "mm":
+            push(pieces, _dt_pad2(minute))
+            i += 2
+        elif len(rest) >= 2 and slice(rest, 0, 2) == "ss":
+            push(pieces, _dt_pad2(second))
+            i += 2
+        elif rest[0] == "M":
+            push(pieces, str(month))
+            i += 1
+        elif rest[0] == "D":
+            push(pieces, str(day))
+            i += 1
+        elif rest[0] == "h":
+            push(pieces, str(hour))
+            i += 1
+        elif rest[0] == "m":
+            push(pieces, str(minute))
+            i += 1
+        elif rest[0] == "s":
+            push(pieces, str(second))
+            i += 1
+        else:
+            push(pieces, rest[0])
+            i += 1
+    return join(pieces, "")
+
+fn _dt_parse(text):
+    let value = trim(text)
+    if len(value) >= 1 and value[len(value) - 1] == "Z":
+        value = slice(value, 0, len(value) - 1)
+    let sep = find(value, "T")
+    if sep < 0:
+        sep = find(value, " ")
+    let date_part = value
+    let time_part = ""
+    if sep >= 0:
+        date_part = slice(value, 0, sep)
+        time_part = slice(value, sep + 1)
+    let offset = 0
+    let plus = find(time_part, "+")
+    let minus = find(time_part, "-")
+    let zone = -1
+    if plus >= 0:
+        zone = plus
+    if minus >= 0 and (zone < 0 or minus < zone):
+        zone = minus
+    if zone >= 0:
+        let zone_text = slice(time_part, zone)
+        let sign = 1
+        if zone_text[0] == "-":
+            sign = -1
+        let zone_body = slice(zone_text, 1)
+        let zone_parts = split(zone_body, ":")
+        let oh = int(zone_parts[0])
+        let om = 0
+        if len(zone_parts) > 1:
+            om = int(zone_parts[1])
+        offset = sign * (oh * 3600 + om * 60)
+        time_part = slice(time_part, 0, zone)
+    let date_parts = split(date_part, "-")
+    if len(date_parts) < 3:
+        error("parse(): expected YYYY-MM-DD")
+    let year = int(date_parts[0])
+    let month = int(date_parts[1])
+    let day = int(date_parts[2])
+    let hour = 0
+    let minute = 0
+    let second = 0
+    if len(time_part) > 0:
+        let time_parts = split(time_part, ":")
+        if len(time_parts) >= 1:
+            hour = int(time_parts[0])
+        if len(time_parts) >= 2:
+            minute = int(time_parts[1])
+        if len(time_parts) >= 3:
+            second = int(time_parts[2])
+    return _dt_timestamp(year, month, day, hour, minute, second) - offset
+
+fn _dt_add_seconds(ts, amount):
+    return floor(ts) + amount
+
+fn _dt_add_minutes(ts, amount):
+    return floor(ts) + amount * 60
+
+fn _dt_add_hours(ts, amount):
+    return floor(ts) + amount * 3600
+
+fn _dt_add_days(ts, amount):
+    return floor(ts) + amount * 86400
+
+fn _dt_add_months(ts, amount):
+    let p = _dt_split(ts)
+    let total = p[0] * 12 + (p[1] - 1) + amount
+    let year = total // 12
+    let month = total % 12 + 1
+    let day = p[2]
+    let limit = _dt_days_in_month(year, month)
+    if day > limit:
+        day = limit
+    return _dt_timestamp(year, month, day, p[3], p[4], p[5])
+
+fn _dt_add_years(ts, amount):
+    return _dt_add_months(ts, amount * 12)
+
+fn _dt_start_of_day(ts):
+    return floor(ts) // 86400 * 86400
+
+fn _dt_start_of_month(ts):
+    let p = _dt_split(ts)
+    return _dt_timestamp(p[0], p[1], 1, 0, 0, 0)
+
+fn _dt_start_of_year(ts):
+    let p = _dt_split(ts)
+    return _dt_timestamp(p[0], 1, 1, 0, 0, 0)
+
+fn _dt_days_between(a, b):
+    return _dt_split(b)[6] - _dt_split(a)[6]
+
+fn _dt_duration(seconds):
+    let total = int(seconds)
+    let sign = 1
+    if total < 0:
+        sign = -1
+        total = -total
+    let days = total // 86400
+    let hours = (total % 86400) // 3600
+    let minutes = (total % 3600) // 60
+    let secs = total % 60
+    return {
+        "seconds": int(seconds),
+        "sign": sign,
+        "days": days,
+        "hours": hours,
+        "minutes": minutes,
+        "secs": secs
+    }
+
+fn _dt_diff(a, b):
+    return _dt_duration(b - a)
+
+fn _dt_relative(ts, reference):
+    let delta = int(reference) - int(ts)
+    let future = delta < 0
+    let amount = delta
+    if amount < 0:
+        amount = -amount
+    let text = ""
+    if amount < 45:
+        text = "just now"
+    elif amount < 90:
+        text = "a minute"
+    elif amount < 3600:
+        text = str(amount // 60) + " minutes"
+    elif amount < 5400:
+        text = "an hour"
+    elif amount < 86400:
+        text = str(amount // 3600) + " hours"
+    elif amount < 129600:
+        text = "a day"
+    elif amount < 2592000:
+        text = str(amount // 86400) + " days"
+    elif amount < 31536000:
+        text = str(amount // 2592000) + " months"
+    else:
+        text = str(amount // 31536000) + " years"
+    if text == "just now":
+        return text
+    if future:
+        return "in " + text
+    return text + " ago"
+
+fn _dt_utc_offset(ts):
+    let local_text = date_at("%Y-%m-%d %H:%M:%S", ts)
+    let utc_text = gmdate("%Y-%m-%d %H:%M:%S", ts)
+    return _dt_parse(local_text) - _dt_parse(utc_text)
+
+fn _dt_local_timestamp(year, month, day, hour, minute, second):
+    let guess = _dt_timestamp(year, month, day, hour, minute, second)
+    return guess - _dt_utc_offset(guess)
+
+fn _dt_is_weekend(ts):
+    let wd = _dt_weekday(ts)
+    return wd == 0 or wd == 6
+
+let datetime = {
+    "now": _dt_now,
+    "timestamp": _dt_timestamp,
+    "local_timestamp": _dt_local_timestamp,
+    "parse": _dt_parse,
+    "format": _dt_format,
+    "format_date": _dt_format_date,
+    "format_time": _dt_format_time,
+    "format_iso": _dt_format_iso,
+    "format_custom": _dt_format_custom,
+    "year": _dt_year,
+    "month": _dt_month,
+    "day": _dt_day,
+    "hour": _dt_hour,
+    "minute": _dt_minute,
+    "second": _dt_second,
+    "weekday": _dt_weekday,
+    "weekday_name": _dt_weekday_name,
+    "weekday_short": _dt_weekday_short,
+    "month_name": _dt_month_name,
+    "month_short": _dt_month_short,
+    "is_leap": _dt_is_leap,
+    "days_in_month": _dt_days_in_month,
+    "add_seconds": _dt_add_seconds,
+    "add_minutes": _dt_add_minutes,
+    "add_hours": _dt_add_hours,
+    "add_days": _dt_add_days,
+    "add_months": _dt_add_months,
+    "add_years": _dt_add_years,
+    "start_of_day": _dt_start_of_day,
+    "start_of_month": _dt_start_of_month,
+    "start_of_year": _dt_start_of_year,
+    "days_between": _dt_days_between,
+    "duration": _dt_duration,
+    "diff": _dt_diff,
+    "relative": _dt_relative,
+    "utc_offset": _dt_utc_offset,
+    "is_weekend": _dt_is_weekend
+}

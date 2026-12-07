@@ -1,0 +1,79 @@
+# mathx.isk — extra math helpers.
+# import mathx
+
+fn _math_gcd(a, b):
+    a = abs(a)
+    b = abs(b)
+    while b != 0:
+        let t = b
+        b = a % b
+        a = t
+    return a
+
+fn _math_lcm(a, b):
+    if a == 0 or b == 0:
+        return 0
+    return abs(a * b) // _math_gcd(a, b)
+
+fn _math_factorial(n):
+    if n < 0:
+        error("factorial() expects n >= 0")
+    let result = 1
+    let i = 2
+    while i <= n:
+        result *= i
+        i += 1
+    return result
+
+fn _math_clamp(x, low, high):
+    if x < low:
+        return low
+    if x > high:
+        return high
+    return x
+
+fn _math_lerp(a, b, t):
+    return a + (b - a) * t
+
+fn _math_sign(x):
+    if x < 0:
+        return -1
+    if x > 0:
+        return 1
+    return 0
+
+fn _math_is_prime(n):
+    if n < 2:
+        return false
+    if n % 2 == 0:
+        return n == 2
+    let i = 3
+    while i * i <= n:
+        if n % i == 0:
+            return false
+        i += 2
+    return true
+
+fn _math_distance(x1, y1, x2, y2):
+    let dx = x2 - x1
+    let dy = y2 - y1
+    return sqrt(dx * dx + dy * dy)
+
+fn _math_deg(radians):
+    return radians * 180.0 / PI
+
+fn _math_rad(degrees):
+    return degrees * PI / 180.0
+
+let mathx = {
+    "gcd": _math_gcd,
+    "lcm": _math_lcm,
+    "factorial": _math_factorial,
+    "clamp": _math_clamp,
+    "lerp": _math_lerp,
+    "sign": _math_sign,
+    "is_prime": _math_is_prime,
+    "distance": _math_distance,
+    "deg": _math_deg,
+    "rad": _math_rad
+}

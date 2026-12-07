@@ -1,0 +1,104 @@
+# ini.isk — small, forgiving INI / config file reader and writer.
+# import ini
+# let cfg = ini.parse("[server]\nhost = localhost\nport = 8080\n")
+# print(ini.get(cfg, "server", "port", "80"))
+
+fn _ini_strip_comment(line):
+    let hash = find(line, "#")
+    let semi = find(line, ";")
+    let cut = -1
+    if hash >= 0:
+        cut = hash
+    if semi >= 0 and (cut < 0 or semi < cut):
+        cut = semi
+    if cut >= 0:
+        return trim(slice(line, 0, cut))
+    return trim(line)
+
+fn _ini_parse(text):
+    let result = {"general": {}}
+    let section = "general"
+    for raw_line in split(text, "\n"):
+        let line = _ini_strip_comment(raw_line)
+        if len(line) == 0:
+            continue
+        if line[0] == "[" and line[len(line) - 1] == "]":
+            section = trim(slice(line, 1, len(line) - 1))
+            if not has(result, section):
+                result[section] = {}
+        else:
+            let eq = find(line, "=")
+            if eq >= 0:
+                let key = trim(slice(line, 0, eq))
+                let value = trim(slice(line, eq + 1))
+                if len(value) >= 2 and value[0] == "\"" and value[len(value) - 1] == "\"":
+                    value = slice(value, 1, len(value) - 1)
+                result[section][key] = value
+    return result
+
+fn _ini_encode(config):
+    let lines = []
+    let sections = keys(config)
+    for section in sections:
+        let values = config[section]
+        if section != "general":
+            push(lines, "[" + section + "]")
+        for key in keys(values):
+            push(lines, str(key) + " = " + str(values[key]))
+        if section != "general" or len(lines) > 0:
+            push(lines, "")
+    while len(lines) > 0 and lines[len(lines) - 1] == "":
+        pop(lines)
+    return join(lines, "\n")
+
+fn _ini_get(config, section, key, fallback):
+    if not has(config, section):
+        return fallback
+    let values = config[section]
+    if not has(values, key):
+        return fallback
+    return values[key]
+
+fn _ini_has_section(config, section):
+    return has(config, section)
+
+fn _ini_has_key(config, section, key):
+    if not has(config, section):
+        return false
+    return has(config[section], key)
+
+fn _ini_keys(config, section):
+    if not has(config, section):
+        return []
+    return keys(config[section])
+
+fn _ini_set(config, section, key, value):
+    if not has(config, section):
+        config[section] = {}
+    config[section][key] = value
+    return config
+
+fn _ini_remove(config, section, key):
+    if has(config, section) and has(config[section], key):
+        map_delete(config[section], key)
+    return config
+
+fn _ini_read(path):
+    return _ini_parse(read_file(path))
+
+fn _ini_write(path, config):
+    write_file(path, _ini_encode(config))
+    return len(keys(config))
+
+let ini = {
+    "parse": _ini_parse,
+    "encode": _ini_encode,
+    "get": _ini_get,
+    "has_section": _ini_has_section,
+    "has_key": _ini_has_key,
+    "keys": _ini_keys,
+    "set": _ini_set,
+    "remove": _ini_remove,
+    "read": _ini_read,
+    "write": _ini_write
+}

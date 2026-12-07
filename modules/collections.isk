@@ -1,0 +1,78 @@
+# collections.isk — list helpers.
+# import collections
+
+fn _col_chunk(xs, size):
+    if size <= 0:
+        error("chunk() size must be positive")
+    let out = []
+    let current = []
+    for x in xs:
+        push(current, x)
+        if len(current) == size:
+            push(out, current)
+            current = []
+    if len(current) > 0:
+        push(out, current)
+    return out
+
+fn _col_flatten(xs):
+    let out = []
+    for x in xs:
+        if type(x) == "list":
+            for item in x:
+                push(out, item)
+        else:
+            push(out, x)
+    return out
+
+fn _col_zip(a, b):
+    let out = []
+    let count = min(len(a), len(b))
+    for i in range(count):
+        push(out, [a[i], b[i]])
+    return out
+
+fn _col_enumerate(xs):
+    let out = []
+    for i in range(len(xs)):
+        push(out, [i, xs[i]])
+    return out
+
+fn _col_take(xs, n):
+    if n < 0:
+        n = 0
+    return slice(xs, 0, n)
+
+fn _col_drop(xs, n):
+    if n < 0:
+        n = 0
+    return slice(xs, n)
+
+fn _col_first(xs):
+    if len(xs) == 0:
+        return nil
+    return xs[0]
+
+fn _col_last(xs):
+    if len(xs) == 0:
+        return nil
+    return xs[len(xs) - 1]
+
+fn _col_compact(xs):
+    let out = []
+    for x in xs:
+        if x != nil and x != false:
+            push(out, x)
+    return out
+
+let collections = {
+    "chunk": _col_chunk,
+    "flatten": _col_flatten,
+    "zip": _col_zip,
+    "enumerate": _col_enumerate,
+    "take": _col_take,
+    "drop": _col_drop,
+    "first": _col_first,
+    "last": _col_last,
+    "compact": _col_compact
+}

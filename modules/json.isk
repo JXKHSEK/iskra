@@ -1,0 +1,182 @@
+# json.isk — JSON encode/decode without external libraries.
+# import json
+# let text = json.encode({"name": "Iskra", "ok": true})
+# let value = json.decode(text)
+
+fn _json_escape_string(s):
+    let out = replace(s, "\\", "\\\\")
+    out = replace(out, "\"", "\\\"")
+    out = replace(out, "\n", "\\n")
+    out = replace(out, "\r", "\\r")
+    out = replace(out, "\t", "\\t")
+    return out
+
+fn _json_encode(value):
+    let kind = type(value)
+    if kind == "nil":
+        return "null"
+    if kind == "bool":
+        if value:
+            return "true"
+        return "false"
+    if kind == "int" or kind == "float":
+        return str(value)
+    if kind == "string":
+        return "\"" + _json_escape_string(value) + "\""
+    if kind == "list":
+        let parts = []
+        for item in value:
+            push(parts, _json_encode(item))
+        return "[" + join(parts, ",") + "]"
+    if kind == "map":
+        let parts = []
+        for key in keys(value):
+            push(parts, "\"" + _json_escape_string(str(key)) + "\":" + _json_encode(value[key]))
+        return "{" + join(parts, ",") + "}"
+    return "\"" + _json_escape_string(str(value)) + "\""
+
+# ---- decoder ----
+
+let __json_text = ""
+let __json_pos = 0
+
+fn __json_skip():
+    while __json_pos < len(__json_text):
+        let c = __json_text[__json_pos]
+        if c == " " or c == "\n" or c == "\r" or c == "\t":
+            __json_pos += 1
+        else:
+            return
+
+fn __json_expect(ch):
+    __json_skip()
+    if __json_pos >= len(__json_text) or __json_text[__json_pos] != ch:
+        error("JSON: expected '" + ch + "' at position " + str(__json_pos))
+    __json_pos += 1
+
+fn __json_parse_string():
+    __json_expect("\"")
+    let out = ""
+    while __json_pos < len(__json_text):
+        let c = __json_text[__json_pos]
+        if c == "\"":
+            __json_pos += 1
+            return out
+        if c == "\\":
+            __json_pos += 1
+            if __json_pos >= len(__json_text):
+                error("JSON: unfinished escape")
+            let e = __json_text[__json_pos]
+            if e == "n":
+                out += "\n"
+            elif e == "t":
+                out += "\t"
+            elif e == "r":
+                out += "\r"
+            elif e == "u":
+                let hex = slice(__json_text, __json_pos + 1, __json_pos + 5)
+                out += chr(strtol(hex, 16))
+                __json_pos += 4
+            else:
+                out += e
+            __json_pos += 1
+        else:
+            out += c
+            __json_pos += 1
+    error("JSON: unterminated string")
+
+fn __json_parse_number():
+    let start = __json_pos
+    while __json_pos < len(__json_text):
+        let c = __json_text[__json_pos]
+        if (c >= "0" and c <= "9") or c == "-" or c == "+" or c == "." or c == "e" or c == "E":
+            __json_pos += 1
+        else:
+            break
+    let text = slice(__json_text, start, __json_pos)
+    if len(text) == 0:
+        error("JSON: expected a number at position " + str(start))
+    if find(text, ".") >= 0 or find(text, "e") >= 0 or find(text, "E") >= 0:
+        return float(text)
+    return int(text)
+
+fn __json_parse_array():
+    __json_expect("[")
+    let out = []
+    __json_skip()
+    if __json_pos < len(__json_text) and __json_text[__json_pos] == "]":
+        __json_pos += 1
+        return out
+    while true:
+        push(out, __json_parse_value())
+        __json_skip()
+        if __json_pos >= len(__json_text):
+            error("JSON: unterminated array")
+        let c = __json_text[__json_pos]
+        if c == ",":
+            __json_pos += 1
+        elif c == "]":
+            __json_pos += 1
+            return out
+        else:
+            error("JSON: expected ',' or ']' at position " + str(__json_pos))
+
+fn __json_parse_object():
+    __json_expect("{")
+    let out = {}
+    __json_skip()
+    if __json_pos < len(__json_text) and __json_text[__json_pos] == "}":
+        __json_pos += 1
+        return out
+    while true:
+        let key = __json_parse_string()
+        __json_expect(":")
+        let value = __json_parse_value()
+        out[key] = value
+        __json_skip()
+        if __json_pos >= len(__json_text):
+            error("JSON: unterminated object")
+        let c = __json_text[__json_pos]
+        if c == ",":
+            __json_pos += 1
+        elif c == "}":
+            __json_pos += 1
+            return out
+        else:
+            error("JSON: expected ',' or '}' at position " + str(__json_pos))
+
+fn __json_parse_value():
+    __json_skip()
+    if __json_pos >= len(__json_text):
+        error("JSON: unexpected end of input")
+    let c = __json_text[__json_pos]
+    if c == "\"":
+        return __json_parse_string()
+    if c == "[":
+        return __json_parse_array()
+    if c == "{":
+        return __json_parse_object()
+    if slice(__json_text, __json_pos, __json_pos + 4) == "true":
+        __json_pos += 4
+        return true
+    if slice(__json_text, __json_pos, __json_pos + 5) == "false":
+        __json_pos += 5
+        return false
+    if slice(__json_text, __json_pos, __json_pos + 4) == "null":
+        __json_pos += 4
+        return nil
+    return __json_parse_number()
+
+fn __json_decode(text):
+    __json_text = text
+    __json_pos = 0
+    let value = __json_parse_value()
+    __json_skip()
+    if __json_pos != len(__json_text):
+        error("JSON: trailing text at position " + str(__json_pos))
+    return value
+
+let json = {
+    "encode": _json_encode,
+    "decode": __json_decode
+}

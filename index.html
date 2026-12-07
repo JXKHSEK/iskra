@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Iskra Online Playground 🔥</title>
+<style>
+  :root {
+    --bg: #0f111a;
+    --panel: #181b28;
+    --border: #2a2f45;
+    --accent: #ff5a3c;
+    --accent-hover: #ff7359;
+    --text: #e6e9f0;
+    --muted: #8a94a6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand { font-size: 18px; font-weight: bold; display: flex; align-items: center; gap: 8px; }
+  .brand span { color: var(--accent); }
+  .controls { display: flex; gap: 10px; align-items: center; }
+  select, button {
+    background: #23273a;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  select:hover, button:hover { border-color: #454d6e; }
+  button.run {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  button.run:hover { background: var(--accent-hover); }
+  button.stop { background: #3b232a; border-color: #703342; color: #ff8a9e; }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    overflow: hidden;
+  }
+  .editor-pane {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+  }
+  .pane-title {
+    background: #141722;
+    padding: 6px 14px;
+    font-size: 12px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  textarea {
+    flex: 1;
+    background: var(--bg);
+    color: #a9dc76;
+    border: none;
+    padding: 14px;
+    font-family: "Fira Code", Consolas, monospace;
+    font-size: 14px;
+    line-height: 1.5;
+    resize: none;
+    outline: none;
+    tab-size: 4;
+  }
+  .output-pane {
+    display: flex;
+    flex-direction: column;
+    background: #0b0d14;
+  }
+  .canvas-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at center, #161a29 0%, #0b0d14 100%);
+    position: relative;
+    overflow: hidden;
+  }
+  canvas {
+    background: #000;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    border: 1px solid var(--border);
+    max-width: 96%;
+    max-height: 94%;
+    outline: none;
+  }
+  .console-wrap {
+    height: 170px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+  }
+  #console {
+    flex: 1;
+    padding: 10px 14px;
+    font-family: Consolas, monospace;
+    font-size: 13px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    color: #cfd6e6;
+  }
+  .err { color: #ff6b81; }
+  @media (max-width: 850px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">🔥 <span>Iskra</span> Web Playground</div>
+  <div class="controls">
+    <select id="presets">
+      <option value="particles">Пример 1: Салют частиц (gfx + мышь)</option>
+      <option value="game">Пример 2: Аркада «Собери круги»</option>
+      <option value="console">Пример 3: Математика и списки (Консоль)</option>
+    </select>
+    <button class="run" id="btnRun">▶ Запустить (Ctrl+Enter)</button>
+    <button class="stop" id="btnStop">■ Стоп</button>
+  </div>
+</header>
+
+<main>
+  <div class="editor-pane">
+    <div class="pane-title">main.isk — Редактор кода</div>
+    <textarea id="code" spellcheck="false"></textarea>
+  </div>
+  <div class="output-pane">
+    <div class="pane-title">Окно gfx (Кликните по холсту для фокуса клавиш)</div>
+    <div class="canvas-wrap">
+      <canvas id="screen" width="600" height="400" tabindex="0"></canvas>
+    </div>
+    <div class="console-wrap">
+      <div class="pane-title">Консоль вывода (stdout)</div>
+      <div id="console"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+// ================= ПРИМЕРЫ КОДА =================
+const PRESETS = {
+  particles: `# Нажмите или удерживайте левую кнопку мыши на экране!
+let W = 600
+let H = 400
+gfx.init(W, H, "Iskra Particles")
+gfx.set_fps(60)
+
+let parts = []
+
+fn spawn(x, y, count):
+    for i in range(count):
+        let a = rand() * TAU
+        let sp = 60 + rand() * 220
+        push(parts, {
+            "x": x, "y": y,
+            "vx": cos(a) * sp,
+            "vy": sin(a) * sp,
+            "life": 0.5 + rand() * 0.7,
+            "r": randint(120, 255),
+            "g": randint(80, 240),
+            "b": randint(100, 255)
+        })
+
+spawn(W / 2, H / 2, 50)
+
+while not gfx.should_close():
+    let dt = gfx.dt()
+    if gfx.mouse_button(0):
+        spawn(gfx.mouse_x(), gfx.mouse_y(), 6)
+
+    let i = len(parts) - 1
+    while i >= 0:
+        let p = parts[i]
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        p.vy += 260 * dt
+        p.life -= dt
+        if p.life <= 0:
+            remove(parts, i)
+        i -= 1
+
+    gfx.begin()
+    gfx.clear(14, 16, 24)
+    for p in parts:
+        let alpha = int(min(1.0, p.life) * 255)
+        gfx.circle(p.x, p.y, 4 + p.life * 4, gfx.rgba(p.r, p.g, p.b, alpha))
+    gfx.text(15, 15, f"Частиц: {len(parts)} | Зажмите ЛКМ", 16, gfx.color(230, 230, 240))
+    gfx.draw_fps(W - 85, 15)
+    gfx.end()
+
+gfx.close()`,
+
+  game: `# Управление: Стрелки или WASD
+let W = 600
+let H = 400
+gfx.init(W, H, "Iskra Mini Game")
+gfx.set_fps(60)
+
+let px = 300.0
+let py = 200.0
+let pcol = gfx.color(80, 220, 140)
+let cx = randint(40, W - 40)
+let cy = randint(40, H - 40)
+let score = 0
+
+while not gfx.should_close():
+    let dt = gfx.dt()
+    if gfx.key("left") or gfx.key("a"): px -= 280 * dt
+    if gfx.key("right") or gfx.key("d"): px += 280 * dt
+    if gfx.key("up") or gfx.key("w"): py -= 280 * dt
+    if gfx.key("down") or gfx.key("s"): py += 280 * dt
+
+    if hypot(px - cx, py - cy) < 30:
+        score += 1
+        cx = randint(40, W - 40)
+        cy = randint(40, H - 40)
+        pcol = gfx.random_color()
+        print(f"Счёт: {score}")
+
+    gfx.begin()
+    gfx.clear(20, 24, 34)
+    gfx.circle(cx, cy, 12, gfx.color(255, 210, 50))
+    gfx.circle(px, py, 18, pcol)
+    gfx.text(15, 15, f"Очки: {score}", 22, gfx.color(255, 255, 255))
+    gfx.end()
+
+gfx.close()`,
+
+  console: `# Демонстрация синтаксиса Iskra
+fn fib(n):
+    if n <= 1:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+let nums = [10, 20, 30, 40, 50]
+push(nums, 60)
+print("Список:", nums)
+print("Срез [1:4]:", nums[1:4])
+print("Сумма:", sum(nums))
+
+let player = {"name": "Iskra", "version": 0.1}
+print(f"Язык {player.name} v{player.version}")
+
+for i in range(10):
+    write(fib(i), " ")
+print("")`
+};
+
+// ================= RUNTIME & GFX ENGINE =================
+const canvas = document.getElementById("screen");
+const ctx = canvas.getContext("2d");
+const consoleEl = document.getElementById("console");
+const codeEl = document.getElementById("code");
+
+let stopSignal = false;
+let animId = null;
+
+function logOut(msg, isErr = false) {
+  const span = document.createElement("span");
+  if (isErr) span.className = "err";
+  span.textContent = msg;
+  consoleEl.appendChild(span);
+  consoleEl.scrollTop = consoleEl.scrollHeight;
+}
+
+// Состояние ввода
+const keysDown = new Set();
+const keysPressed = new Set();
+const keysReleased = new Set();
+const mouseDown = new Set();
+const mousePressed = new Set();
+let mouseX = 0, mouseY = 0, mouseWheel = 0;
+
+function normKey(e) {
+  let k = e.key.toLowerCase();
+  if (k === " ") return "space";
+  if (k === "arrowleft") return "left";
+  if (k === "arrowright") return "right";
+  if (k === "arrowup") return "up";
+  if (k === "arrowdown") return "down";
+  if (k === "escape") return "esc";
+  return k;
+}
+
+canvas.addEventListener("keydown", e => {
+  const k = normKey(e);
+  if (!keysDown.has(k)) keysPressed.add(k);
+  keysDown.add(k);
+  if (["space","left","right","up","down"].includes(k)) e.preventDefault();
+});
+canvas.addEventListener("keyup", e => {
+  const k = normKey(e);
+  keysDown.delete(k);
+  keysReleased.add(k);
+});
+canvas.addEventListener("mousemove", e => {
+  const r = canvas.getBoundingClientRect();
+  mouseX = (e.clientX - r.left) * (canvas.width / r.width);
+  mouseY = (e.clientY - r.top) * (canvas.height / r.height);
+});
+canvas.addEventListener("mousedown", e => {
+  canvas.focus();
+  if (!mouseDown.has(e.button)) mousePressed.add(e.button);
+  mouseDown.add(e.button);
+});
+window.addEventListener("mouseup", e => mouseDown.delete(e.button));
+canvas.addEventListener("wheel", e => { mouseWheel = Math.sign(e.deltaY); });
+
+// Встроенные функции Iskra
+function createRuntime() {
+  let targetFps = 60;
+  let lastFrameTime = performance.now();
+  let startTime = lastFrameTime;
+  let dt = 0.016;
+
+  const gfx = {
+    init(w, h, title) { canvas.width = w; canvas.height = h; canvas.focus(); },
+    close() { stopSignal = true; },
+    begin() {},
+    end() {
+      return new Promise(resolve => {
+        keysPressed.clear();
+        keysReleased.clear();
+        mousePressed.clear();
+        mouseWheel = 0;
+        const delay = Math.max(0, (1000 / targetFps) - (performance.now() - lastFrameTime));
+        setTimeout(() => {
+          if (stopSignal) return;
+          animId = requestAnimationFrame(now => {
+            dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+            lastFrameTime = now;
+            resolve();
+          });
+        }, delay);
+      });
+    },
+    frame() { return this.end(); },
+    should_close() { return stopSignal; },
+    set_fps(n) { targetFps = n || 60; },
+    width() { return canvas.width; },
+    height() { return canvas.height; },
+    clear(r, g, b) {
+ctx.fillStyle = rgb(${r},${g},${b});
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+},
+circle(x, y, r, col) {
+ctx.fillStyle = col;
+ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, Math.PI * 2); ctx.fill();
+},
+circle_lines(x, y, r, col) {
+ctx.strokeStyle = col;
+ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, Math.PI * 2); ctx.stroke();
+},
+rect(x, y, w, h, col) { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); },
+rect_lines(x, y, w, h, col) { ctx.strokeStyle = col; ctx.strokeRect(x, y, w, h); },
+line(x1, y1, x2, y2, col) {
+ctx.strokeStyle = col;
+ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+},
+triangle(x1, y1, x2, y2, x3, y3, col) {
+ctx.fillStyle = col;
+ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.closePath(); ctx.fill();
+},
+poly(cx, cy, sides, rad, rot, col) {
+ctx.fillStyle = col;
+ctx.beginPath();
+for (let i = 0; i < sides; i++) {
+const a = rot + (i * Math.PI * 2) / sides;
+const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+}
+ctx.closePath(); ctx.fill();
+},
+text(x, y, txt, size, col) {
+ctx.fillStyle = col;
+ctx.font = ${size}px sans-serif;
+ctx.textBaseline = "top";
+ctx.fillText(String(txt), x, y);
+},
+text_width(txt, size) { ctx.font = ${size}px sans-serif; return ctx.measureText(String(txt)).width; },
+draw_fps(x, y) { this.text(x, y, FPS: ${Math.round(1 / Math.max(dt, 0.001))}, 16, "#7CFC00"); },
+screenshot() { logOut("[gfx.screenshot] В браузере используйте ПКМ -> Сохранить картинку\n"); },
+key(k) { return keysDown.has(k.toLowerCase()); },
+key_pressed(k) { return keysPressed.has(k.toLowerCase()); },
+key_released(k) { return keysReleased.has(k.toLowerCase()); },
+mouse_button(n) { return mouseDown.has(n); },
+mouse_pressed(n) { return mousePressed.has(n); },
+mouse_x() { return mouseX; },
+mouse_y() { return mouseY; },
+wheel() { return mouseWheel; },
+time() { return (performance.now() - startTime) / 1000; },
+dt() { return dt; },
+fps() { return Math.round(1 / Math.max(dt, 0.001)); },
+rgba(r, g, b, a = 255) { return rgba(${r},${g},${b},${a / 255}); },
+color(r, g, b) { return rgb(${r},${g},${b}); },
+random_color() { return rgb(${Math.random()*255|0},${Math.random()*255|0},${Math.random()*255|0}); }
+};
+return {
+gfx,
+PI: Math.PI, E: Math.E, TAU: Math.PI * 2, INF: Infinity, nil: null,
+print(...a) { logOut(a.map(v => typeof v === "object" ? JSON.stringify(v) : String(v)).join(" ") + "\n"); },
+write(...a) { logOut(a.map(String).join(" ")); },
+input(p = "") { return prompt(p) || ""; },
+str: String, int: v => parseInt(v, 10) || 0, float: v => parseFloat(v) || 0.0, bool: Boolean,
+type: v => v === null ? "nil" : Array.isArray(v) ? "list" : typeof v,
+chr: String.fromCharCode, ord: s => String(s).charCodeAt(0),
+len: x => x.length ?? Object.keys(x).length,
+push: (a, v) => a.push(v),
+pop: (a, i) => i === undefined ? a.pop() : a.splice(i, 1)[0],
+insert: (a, i, v) => a.splice(i, 0, v),
+remove: (a, i) => a.splice(i, 1),
+sort: a => a.sort((x, y) => x - y),
+reverse: x => typeof x === "string" ? [...x].reverse().join("") : [...x].reverse(),
+slice: (x, s, e) => x.slice(s, e),
+list: it => Array.from(it),
+sum: a => a.reduce((s, v) => s + v, 0),
+keys: Object.keys, values: Object.values,
+has: (c, v) => Array.isArray(c) || typeof c === "string" ? c.includes(v) : v in c,
+contains(c, v) { return this.has(c, v); },
+map_delete: (m, k) => delete m[k],
+split: (s, sep) => sep === undefined ? [...s] : s.split(sep),
+join: (a, sep = "") => a.join(sep),
+replace: (s, o, n) => s.split(o).join(n),
+find: (s, sub, st = 0) => s.indexOf(sub, st),
+upper: s => s.toUpperCase(), lower: s => s.toLowerCase(), trim: s => s.trim(),
+range(a, b, step = 1) {
+if (b === undefined) { b = a; a = 0; }
+const res = [];
+for (let i = a; step > 0 ? i < b : i > b; i += step) res.push(i);
+return res;
+},
+abs: Math.abs,
+min: (...a) => Array.isArray(a[0]) ? Math.min(...a[0]) : Math.min(...a),
+max: (...a) => Array.isArray(a[0]) ? Math.max(...a[0]) : Math.max(...a),
+floor: Math.floor, ceil: Math.ceil, round: Math.round,
+sqrt: Math.sqrt, pow: Math.pow, sin: Math.sin, cos: Math.cos, tan: Math.tan,
+asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2,
+log: Math.log, log10: Math.log10, log2: Math.log2, exp: Math.exp,
+cbrt: Math.cbrt, hypot: Math.hypot, fmod: (a, b) => a % b,
+rand: Math.random,
+randint: (a, b) => Math.floor(Math.random() * (b - a + 1)) + a,
+seed() {}, clock: () => performance.now() / 1000, time: () => Math.floor(Date.now() / 1000),
+read_file: p => localStorage.getItem("iskra_file_" + p),
+write_file: (p, t) => { localStorage.setItem("iskra_file_" + p, String(t)); return true; },
+assert(c, m = "Assertion failed") { if (!c) throw new Error(m); },
+error(m) { throw new Error(m); },
+exit() { stopSignal = true; },
+gc() {},
+__slice(obj, start, end) { return obj.slice(start ?? 0, end ?? obj.length); },
+__idx(obj, i) { return i < 0 ? obj[obj.length + i] : obj[i]; }
+};
+}
+// ================= ТРАНСЛЯТОР ISKRA -> ASYNC JS =================
+function transpileIskra(src) {
+const rawLines = src.replace(/\r\n/g, "\n").split("\n");
+const out = ["return (async () => {"];
+const indentStack =;
+function transformExpr(expr) {
+// Защита строковых литералов
+const strings = [];
+let safe = expr.replace(/(f?)(["'])(?:\.|(?!\2).)*\2/g, m => {
+if (m.startsWith("f")) {
+const inner = m.slice(2, -1).replace(/{([^}]+)}/g, (_, code) => "${" + transformExpr(code) + "}");
+strings.push("" + inner + "");
+} else {
+strings.push(m);
+}
+return __STR_${strings.length - 1}__;
+});
+// Срезы xs[a:b] и отрицательные индексы xs[-1]
+safe = safe.replace(/([a-zA-Z0-9_)]]+)\(([^{:}\)]):([^]])]/g, (, obj, a, b) =>
+__slice(${obj}, ${a.trim() || "null"}, ${b.trim() || "null"})
+);
+safe = safe.replace(/([a-zA-Z0-9)]]+)(-\d+)/g, "__idx($1, $2)");
+// Операторы Iskra -> JS
+safe = safe
+.replace(/\bnil\b/g, "null")
+.replace(/\band\b/g, "&&")
+.replace(/\bor\b/g, "||")
+.replace(/\bnot\b/g, "!")
+.replace(/([^\s/]+)\s*//\s*([^\s;]+)/g, "Math.floor(($1)/($2))")
+.replace(/\bgfx.(end|frame)\s*()/g, "await gfx.end()");
+return safe.replace(/STR(\d+)_/g, (_, idx) => strings[idx]);
+}
+for (let i = 0; i < rawLines.length; i++) {
+let line = rawLines[i];
+// Удаляем комментарии вне строк
+let inStr = null, clean = "";
+for (let c = 0; c < line.length; c++) {
+const ch = line[c];
+if ((ch === '"' || ch === "'") && line[c-1] !== "\") {
+inStr = inStr === ch ? null : (inStr || ch);
+}
+if (ch === "#" && !inStr) break;
+clean += ch;
+}
+if (!clean.trim()) continue;
+const indent = clean.match(/^ */)[0].length;
+let body = clean.trim();
+while (indent < indentStack[indentStack.length - 1]) {
+indentStack.pop();
+out.push(" ".repeat(indentStack[indentStack.length - 1]) + "}");
+}
+const pad = " ".repeat(indent);
+if (body === "pass") {
+out.push(pad + ";");
+} else if (body.startsWith("fn ") && body.endsWith(":")) {
+const sig = body.slice(3, -1);
+out.push(${pad}async function ${sig} {);
+indentStack.push(indent + 4);
+} else if (body.startsWith("if ") && body.endsWith(":")) {
+out.push(${pad}if (${transformExpr(body.slice(3, -1))}) {);
+indentStack.push(indent + 4);
+} else if (body.startsWith("elif ") && body.endsWith(":")) {
+out.push(${pad}else if (${transformExpr(body.slice(5, -1))}) {);
+indentStack.push(indent + 4);
+} else if (body === "else:") {
+out.push(${pad}else {);
+indentStack.push(indent + 4);
+} else if (body.startsWith("while ") && body.endsWith(":")) {
+out.push(${pad}while (${transformExpr(body.slice(6, -1))}) {);
+indentStack.push(indent + 4);
+} else if (body.startsWith("for ") && body.endsWith(":")) {
+const m = body.slice(4, -1).match(/^([a-zA-Z_]\w*)\s+in\s+(.+)$/);
+if (m) {
+out.push(${pad}for (let ${m[1]} of ${transformExpr(m[2])}) {);
+indentStack.push(indent + 4);
+}
+} else {
+// Однострочный if (if cond: stmt)
+const singleIf = body.match(/^if\s+(.+?):\s+(.+)$/);
+if (singleIf) {
+out.push(${pad}if (${transformExpr(singleIf[1])}) { ${transformExpr(singleIf[2])} });
+} else {
+out.push(pad + transformExpr(body));
+}
+}
+}
+while (indentStack.length > 1) {
+indentStack.pop();
+out.push(" ".repeat(indentStack[indentStack.length - 1]) + "}");
+}
+out.push("})();");
+return out.join("\n");
+}
+// ================= ЗАПУСК И UI =================
+function stopCode() {
+stopSignal = true;
+if (animId) cancelAnimationFrame(animId);
+}
+async function runCode() {
+stopCode();
+await new Promise(r => setTimeout(r, 30));
+stopSignal = false;
+consoleEl.innerHTML = "";
+ctx.fillStyle = "#000";
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+try {
+const jsCode = transpileIskra(codeEl.value);
+const env = createRuntime();
+const runner = new Function(...Object.keys(env), jsCode);
+await runner(...Object.values(env));
+} catch (err) {
+logOut("\nОшибка выполнения: " + err.message + "\n", true);
+}
+}
+document.getElementById("btnRun").onclick = runCode;
+document.getElementById("btnStop").onclick = stopCode;
+document.getElementById("presets").onchange = e => {
+codeEl.value = PRESETS[e.target.value];
+runCode();
+};
+codeEl.addEventListener("keydown", e => {
+if (e.key === "Tab") {
+e.preventDefault();
+const s = codeEl.selectionStart;
+codeEl.value = codeEl.value.substring(0, s) + "    " + codeEl.value.substring(codeEl.selectionEnd);
+codeEl.selectionStart = codeEl.selectionEnd = s + 4;
+} else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+runCode();
+}
+});
+// Автозапуск первого примера
+codeEl.value = PRESETS.particles;
+runCode();

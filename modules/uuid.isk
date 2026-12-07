@@ -1,0 +1,91 @@
+# uuid.isk — UUID v4 generation and validation.
+# import uuid
+# print(uuid.v4())
+# print(uuid.short(uuid.v4()))
+
+let _uu_hex = "0123456789abcdef"
+let _uu_counter = 0
+
+fn _uu_hex2(n):
+    return _uu_hex[(n >> 4) & 15] + _uu_hex[n & 15]
+
+fn _uu_from_bytes(data, upper_case):
+    let text = ""
+    for b in data:
+        text += _uu_hex2(b)
+    let out = slice(text, 0, 8) + "-" + slice(text, 8, 12) + "-" + slice(text, 12, 16) + "-" + slice(text, 16, 20) + "-" + slice(text, 20, 32)
+    if upper_case:
+        return upper(out)
+    return out
+
+fn _uu_v4():
+    _uu_counter += 1
+    let state = hash(str(time_ms()) + ":" + str(_uu_counter) + ":" + str(rand())) & 0xFFFFFFFF
+    if state == 0:
+        state = 1
+    let data = []
+    while len(data) < 16:
+        state = state ^ ((state << 13) & 0xFFFFFFFF)
+        state = state ^ (state >> 17)
+        state = state ^ ((state << 5) & 0xFFFFFFFF)
+        state = state & 0xFFFFFFFF
+        push(data, state & 255)
+    data[6] = (data[6] & 0x0F) | 0x40
+    data[8] = (data[8] & 0x3F) | 0x80
+    return _uu_from_bytes(data, false)
+
+fn _uu_v4_upper():
+    return upper(_uu_v4())
+
+fn _uu_nil():
+    return "00000000-0000-0000-0000-000000000000"
+
+fn _uu_is_hex(ch):
+    return find(_uu_hex, lower(ch)) >= 0
+
+fn _uu_is_valid(value):
+    let text = str(value)
+    if len(text) != 36:
+        return false
+    let i = 0
+    while i < 36:
+        let ch = text[i]
+        if i == 8 or i == 13 or i == 18 or i == 23:
+            if ch != "-":
+                return false
+        elif not _uu_is_hex(ch):
+            return false
+        i += 1
+    return true
+
+fn _uu_version(value):
+    let text = str(value)
+    if not _uu_is_valid(text):
+        return 0
+    return int(text[14])
+
+fn _uu_short(value):
+    return slice(str(value), 0, 8)
+
+fn _uu_strip(value):
+    return replace(str(value), "-", "")
+
+fn _uu_compare(a, b):
+    let x = lower(str(a))
+    let y = lower(str(b))
+    if x < y:
+        return -1
+    if x > y:
+        return 1
+    return 0
+
+let uuid = {
+    "v4": _uu_v4,
+    "v4_upper": _uu_v4_upper,
+    "zero": _uu_nil,
+    "is_valid": _uu_is_valid,
+    "version": _uu_version,
+    "short": _uu_short,
+    "strip": _uu_strip,
+    "compare": _uu_compare
+}

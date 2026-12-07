@@ -1,0 +1,48 @@
+# Iskra 3D demo — rotating cubes, a sphere and a grid.
+# Run:  iskra examples/3d.isk
+
+gfx.init(1100, 650, "Iskra — 3D")
+
+let music_path = "music.wav"
+if not file_exists(music_path):
+    music_path = "examples/music.wav"
+if file_exists(music_path):
+    music.play(music_path, true)
+    music.volume(0.3)
+
+let angle = 0.0
+
+while not gfx.should_close():
+    let dt = gfx.dt()
+    angle = angle + dt * 0.8
+
+    let radius = 9.0
+    let cx = cos(angle) * radius
+    let cz = sin(angle) * radius
+    let cy = 5.0 + sin(angle * 0.7) * 2.0
+
+    gfx.begin()
+    gfx.clear(10, 12, 22)
+
+    gfx.begin3d(cx, cy, cz, 0.0, 1.0, 0.0, 50.0)
+    gfx.grid(24, 1.0)
+
+    gfx.cube(0.0, 1.0, 0.0, 2.0, 2.0, 2.0, gfx.rgba(90, 160, 255))
+    gfx.cube_wires(0.0, 1.0, 0.0, 2.0, 2.0, 2.0, gfx.rgba(220, 240, 255))
+
+    gfx.sphere(3.5, 1.2, 0.0, 1.2, gfx.rgba(255, 120, 150))
+    gfx.sphere_wires(3.5, 1.2, 0.0, 1.2, gfx.rgba(255, 220, 230))
+
+    gfx.cylinder(-3.5, 0.0, 0.0, 1.2, 1.2, 2.4, 24, gfx.rgba(120, 230, 170))
+    gfx.plane(0.0, 0.0, 0.0, 24.0, 24.0, gfx.rgba(35, 45, 70, 160))
+
+    gfx.line3d(-8.0, 0.2, -8.0, 8.0, 0.2, 8.0, gfx.rgba(255, 220, 120))
+    gfx.end3d()
+
+    gfx.text(18, 18, "Iskra 3D — rotating camera", 22, gfx.rgba(230, 238, 255))
+    gfx.text(18, 48, f"camera: {cx}, {cy}, {cz}", 16, gfx.rgba(150, 190, 255))
+    gfx.draw_fps(18, 72)
+    gfx.end()
+
+gfx.close()
+music.stop()

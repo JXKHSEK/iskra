@@ -1,0 +1,47 @@
+let lines = []
+push(lines, "Add-Type -AssemblyName System.Windows.Forms")
+push(lines, "Add-Type -AssemblyName System.Drawing")
+push(lines, "[System.Windows.Forms.Application]::EnableVisualStyles()")
+push(lines, "function U($codes){ return -join ($codes | ForEach-Object { [char]$_ }) }")
+
+push(lines, "$tSubRu = U @(0x0423,0x0441,0x0442,0x0430,0x043D,0x043E,0x0432,0x0449,0x0438,0x043A,0x0020,0x044F,0x0437,0x044B,0x043A,0x0430,0x0020,0x2022,0x0020,0x041D,0x0435,0x0020,0x0442,0x0440,0x0435,0x0431,0x0443,0x0435,0x0442,0x0020,0x0432,0x043D,0x0435,0x0448,0x043D,0x0438,0x0445,0x0020) + 'DLL'")
+push(lines, "$tPathRu = U @(0x041F,0x0430,0x043F,0x043A,0x0430,0x0020,0x0443,0x0441,0x0442,0x0430,0x043D,0x043E,0x0432,0x043A,0x0438,0x003A)")
+push(lines, "$tBrRu = (U @(0x041E,0x0431,0x0437,0x043E,0x0440)) + '...'")
+push(lines, "$tInstRu = U @(0x0423,0x0421,0x0422,0x0410,0x041D,0x041E,0x0412,0x0418,0x0422,0x042C,0x0020,0x042F,0x0417,0x042B,0x041A)")
+push(lines, "$tIngRu = (U @(0x0423,0x0421,0x0422,0x0410,0x041D,0x041E,0x0412,0x041A,0x0410)) + '...'")
+push(lines, "$tDoneRu = (U @(0x0413,0x041E,0x0422,0x041E,0x0412,0x041E,0x0020,0x2022,0x0020,0x0417,0x0410,0x041F,0x0423,0x0421,0x0422,0x0418,0x0422,0x042C,0x0020)) + 'IDE'")
+
+push(lines, "$lang = 0")
+push(lines, "$form = New-Object System.Windows.Forms.Form")
+push(lines, "$form.Text = 'Iskra Lang Installer'")
+push(lines, "$form.Size = New-Object System.Drawing.Size(620, 350)")
+push(lines, "$form.StartPosition = 'CenterScreen'")
+push(lines, "$form.FormBorderStyle = 'None'")
+push(lines, "$form.BackColor = [System.Drawing.Color]::FromArgb(30, 20, 24)")
+
+push(lines, "$drag = $false; $dragStart = [System.Drawing.Point]::Empty")
+push(lines, "$form.Add_MouseDown({ if($_.Button -eq 'Left'){ $script:drag = $true; $script:dragStart = $_.Location } })")
+push(lines, "$form.Add_MouseMove({ if($script:drag){ $form.Location = New-Object System.Drawing.Point(($form.Left + $_.X - $script:dragStart.X), ($form.Top + $_.Y - $script:dragStart.Y)) } })")
+push(lines, "$form.Add_MouseUp({ $script:drag = $false })")
+
+push(lines, "$btnLang = New-Object System.Windows.Forms.Button; $btnLang.Text = 'RU'; $btnLang.Bounds = New-Object System.Drawing.Rectangle(515, 12, 48, 30); $btnLang.FlatStyle = 'Flat'; $btnLang.FlatAppearance.BorderSize = 0; $btnLang.BackColor = [System.Drawing.Color]::FromArgb(48, 44, 50); $btnLang.ForeColor = [System.Drawing.Color]::White; $btnLang.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold); $form.Controls.Add($btnLang)")
+push(lines, "$btnClose = New-Object System.Windows.Forms.Button; $btnClose.Text = 'X'; $btnClose.Bounds = New-Object System.Drawing.Rectangle(570, 12, 36, 30); $btnClose.FlatStyle = 'Flat'; $btnClose.FlatAppearance.BorderSize = 0; $btnClose.BackColor = [System.Drawing.Color]::FromArgb(48, 44, 50); $btnClose.ForeColor = [System.Drawing.Color]::White; $btnClose.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold); $btnClose.Add_Click({ $form.Close() }); $form.Controls.Add($btnClose)")
+
+push(lines, "$lblTitle = New-Object System.Windows.Forms.Label; $lblTitle.Text = 'ISKRA LANG STUDIO'; $lblTitle.Bounds = New-Object System.Drawing.Rectangle(25, 38, 500, 38); $lblTitle.ForeColor = [System.Drawing.Color]::White; $lblTitle.Font = New-Object System.Drawing.Font('Segoe UI', 20, [System.Drawing.FontStyle]::Bold); $form.Controls.Add($lblTitle)")
+push(lines, "$lblSub = New-Object System.Windows.Forms.Label; $lblSub.Text = $tSubRu; $lblSub.Bounds = New-Object System.Drawing.Rectangle(27, 78, 520, 24); $lblSub.ForeColor = [System.Drawing.Color]::FromArgb(225, 65, 65); $lblSub.Font = New-Object System.Drawing.Font('Segoe UI', 10); $form.Controls.Add($lblSub)")
+push(lines, "$lblPath = New-Object System.Windows.Forms.Label; $lblPath.Text = $tPathRu; $lblPath.Bounds = New-Object System.Drawing.Rectangle(27, 125, 300, 22); $lblPath.ForeColor = [System.Drawing.Color]::FromArgb(200, 200, 205); $lblPath.Font = New-Object System.Drawing.Font('Segoe UI', 10); $form.Controls.Add($lblPath)")
+
+push(lines, "$txtPath = New-Object System.Windows.Forms.TextBox; $txtPath.Text = Join-Path $env:LOCALAPPDATA 'IskraLang'; $txtPath.Bounds = New-Object System.Drawing.Rectangle(28, 155, 455, 32); $txtPath.BackColor = [System.Drawing.Color]::FromArgb(22, 22, 26); $txtPath.ForeColor = [System.Drawing.Color]::White; $txtPath.Font = New-Object System.Drawing.Font('Segoe UI', 11); $form.Controls.Add($txtPath)")
+push(lines, "$btnBrowse = New-Object System.Windows.Forms.Button; $btnBrowse.Text = $tBrRu; $btnBrowse.Bounds = New-Object System.Drawing.Rectangle(495, 154, 98, 32); $btnBrowse.FlatStyle = 'Flat'; $btnBrowse.FlatAppearance.BorderSize = 0; $btnBrowse.BackColor = [System.Drawing.Color]::FromArgb(48, 48, 55); $btnBrowse.ForeColor = [System.Drawing.Color]::White; $btnBrowse.Font = New-Object System.Drawing.Font('Segoe UI', 10); $btnBrowse.Add_Click({ $f = New-Object System.Windows.Forms.FolderBrowserDialog; if($f.ShowDialog() -eq 'OK'){ $txtPath.Text = Join-Path $f.SelectedPath 'IskraLang' } }); $form.Controls.Add($btnBrowse)")
+push(lines, "$btnInstall = New-Object System.Windows.Forms.Button; $btnInstall.Text = $tInstRu; $btnInstall.Bounds = New-Object System.Drawing.Rectangle(28, 255, 565, 52); $btnInstall.FlatStyle = 'Flat'; $btnInstall.FlatAppearance.BorderSize = 0; $btnInstall.BackColor = [System.Drawing.Color]::FromArgb(210, 42, 42); $btnInstall.ForeColor = [System.Drawing.Color]::White; $btnInstall.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold); $form.Controls.Add($btnInstall)")
+
+push(lines, "$script:done = $false")
+push(lines, "$btnLang.Add_Click({ $script:lang = 1 - $script:lang; if($script:lang -eq 0){ $btnLang.Text = 'RU'; $lblSub.Text = $tSubRu; $lblPath.Text = $tPathRu; $btnBrowse.Text = $tBrRu; if($script:done){ $btnInstall.Text = $tDoneRu } else { $btnInstall.Text = $tInstRu } } else { $btnLang.Text = 'EN'; $lblSub.Text = 'Language Installer - No external DLLs required'; $lblPath.Text = 'Installation folder:'; $btnBrowse.Text = 'Browse...'; if($script:done){ $btnInstall.Text = 'DONE - LAUNCH IDE' } else { $btnInstall.Text = 'INSTALL LANGUAGE' } } })")
+
+# Установка файлов + PATH + создание ярлыка на рабочем столе
+push(lines, "$btnInstall.Add_Click({ if($script:done){ $ide = Join-Path $txtPath.Text 'iskra_ide.exe'; if(Test-Path $ide){ Start-Process $ide }; $form.Close(); return }; $btnInstall.Enabled = $false; $btnInstall.Text = if($script:lang -eq 0){ $tIngRu } else { 'INSTALLING...' }; $form.Refresh(); $dest = $txtPath.Text; New-Item -ItemType Directory -Force -Path $dest | Out-Null; if(Test-Path 'files'){ Copy-Item -Path 'files\*' -Destination $dest -Recurse -Force }; $oldPath = [string][Environment]::GetEnvironmentVariable('Path', 'User'); if(-not $oldPath.Contains($dest)){ [Environment]::SetEnvironmentVariable('Path', $oldPath + ';' + $dest, 'User') }; $ws = New-Object -ComObject WScript.Shell; $desk = [Environment]::GetFolderPath('Desktop'); $lnk = $ws.CreateShortcut((Join-Path $desk 'Iskra IDE.lnk')); $target = Join-Path $dest 'iskra_ide.exe'; if(-not (Test-Path $target)){ $target = Join-Path $dest 'iskra.exe' }; $lnk.TargetPath = $target; $lnk.WorkingDirectory = $dest; $lnk.Save(); $script:done = $true; $btnInstall.Enabled = $true; $btnInstall.BackColor = [System.Drawing.Color]::FromArgb(40, 170, 90); $btnInstall.Text = if($script:lang -eq 0){ $tDoneRu } else { 'DONE - LAUNCH IDE' } })")
+push(lines, "[void]$form.ShowDialog()")
+
+write_file("setup_ui.ps1", join(lines, "\n"))
+system("powershell -NoProfile -Sta -ExecutionPolicy Bypass -WindowStyle Hidden -File setup_ui.ps1")
+remove_file("setup_ui.ps1")
