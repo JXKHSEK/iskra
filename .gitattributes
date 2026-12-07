@@ -1,0 +1,16 @@
+# Third-party code: exclude from GitHub language statistics
+vendor/** linguist-vendored
+tools/lua/src/** linguist-vendored
+
+# Binary assets
+*.a binary
+*.dll binary
+*.exe binary
+*.wav binary
+*.mp3 binary
+*.apk binary
+*.zip binary
+
+# Iskra sources
+*.isk linguist-detectable=true
+*.isk linguist-language=Iskra
