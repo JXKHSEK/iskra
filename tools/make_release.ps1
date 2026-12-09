@@ -38,10 +38,10 @@ function Copy-Tree($from, $to, $exclude = @()) {
 # --- source archive ---
 $SrcStage = Join-Path $Stage "iskra-$Version"
 New-Item -ItemType Directory -Force $SrcStage | Out-Null
-foreach ($name in @("src", "docs", "examples", "tests", "modules", "vendor", "android", "rust", "tools", "ide", "plugins")) {
+foreach ($name in @("src", "docs", "examples", "tests", "modules", "vendor", "android", "rust", "tools", "ide", "plugins", "bindings")) {
     Copy-Tree (Join-Path $Root $name) (Join-Path $SrcStage $name) @("build", "target", "debug.keystore")
 }
-foreach ($file in @("build.bat", "build_apk.bat", "Makefile", "README.md", "run.bat", "lua.bat", "iskra.exe", "iskra_ide.exe")) {
+foreach ($file in @("build.bat", "build_apk.bat", "Makefile", "README.md", "README.en.md", "run.bat", "lua.bat", "iskra.exe", "iskra_ide.exe")) {
     $p = Join-Path $Root $file
     if (Test-Path $p) { Copy-Item $p (Join-Path $SrcStage $file) -Force }
 }
@@ -64,8 +64,16 @@ Copy-Tree (Join-Path $Root "tests") (Join-Path $WinStage "tests")
 Copy-Tree (Join-Path $Root "modules") (Join-Path $WinStage "modules")
 Copy-Tree (Join-Path $Root "docs") (Join-Path $WinStage "docs")
 Copy-Tree (Join-Path $Root "plugins") (Join-Path $WinStage "plugins")
+Copy-Tree (Join-Path $Root "bindings") (Join-Path $WinStage "bindings")
+Copy-Tree (Join-Path $Root "src") (Join-Path $WinStage "src")
+$Dist = Join-Path $Root "dist"
+foreach ($name in @("iskra_core.dll", "libiskra_core.a", "iskra_jvm.dll", "cpp_embed.exe")) {
+    $p = Join-Path $Dist $name
+    if (Test-Path $p) { Copy-Item $p (Join-Path $WinStage $name) -Force }
+}
 Copy-Tree (Join-Path $Root "tools\lua") (Join-Path $WinStage "tools\lua") @("src", "build.ps1")
 Copy-Item (Join-Path $Root "README.md") (Join-Path $WinStage "README.md") -Force
+Copy-Item (Join-Path $Root "README.en.md") (Join-Path $WinStage "README.en.md") -Force
 Copy-Item (Join-Path $Root "run.bat") (Join-Path $WinStage "run.bat") -Force
 Copy-Item (Join-Path $Root "lua.bat") (Join-Path $WinStage "lua.bat") -Force
 Copy-Item (Join-Path $Root "build_apk.bat") (Join-Path $WinStage "build_apk.bat") -Force

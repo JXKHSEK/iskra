@@ -38,9 +38,9 @@ bool isk_vm_runtime_error(VM* vm, const char* fmt, ...) {
 }
 
 void isk_define_global(VM* vm, const char* name, Value value) {
+    isk_vm_push(vm, value);
     ObjString* key = isk_string_new(vm, name, (int)strlen(name));
     isk_vm_push(vm, ISK_OBJ(key));
-    isk_vm_push(vm, value);
     isk_map_set(vm, vm->globals, ISK_OBJ(key), value);
     isk_vm_pop(vm);
     isk_vm_pop(vm);

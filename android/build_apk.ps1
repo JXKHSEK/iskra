@@ -110,6 +110,7 @@ $Sources = @(
     "src\compiler.c", "src\vm.c", "src\builtins.c", "src\api.c",
     "src\gfx_stub.c", "src\audio_android.c", "src\plugin.c",
     "src\rust_bridge.c", "src\lua_bridge.c", "src\builtin_modules.c",
+    "src\embed.c", "src\jvm_bridge.c",
     "android\jni\iskra_bridge.c"
 ) | ForEach-Object { Join-Path $Root $_ }
 $Sources += Get-ChildItem (Join-Path $Root "vendor\lua\src") -Filter *.c |

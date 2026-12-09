@@ -29,6 +29,8 @@ Hello, Iskra!
 - Built-in raylib graphics: window, shapes, text, input, time, FPS, **2D and 3D**.
 - Music: `music.play`, `music.stop`, `music.volume`, `music.playing`.
 - C/C++/Rust extensions via `load_plugin("plugin.dll")`; 31 Rust functions in `rust.*`.
+- C++: a ready-made `cpp.*` set (37 functions) and interpreter embedding via `iskra.hpp`.
+- Kotlin/JVM: JNI bindings in `bindings/kotlin` with automatic value conversion.
 - Embedded Lua 5.4: `lua.run`, `lua.eval`, `lua.call`, `lua.get`, `lua.set`,
   `lua.do_file` — with no Lua access to `io`, `os`, `package` or `debug`.
 - Lightweight IDE `iskra_ide.exe`: syntax highlighting, run, check, console.
@@ -67,7 +69,7 @@ or manually:
 gcc -std=c11 -O2 -Wall -Wextra -Isrc -Ivendor\raylib -Ivendor\lua\src ^
   src\value.c src\lexer.c src\ast.c src\parser.c src\compiler.c ^
   src\vm.c src\builtins.c src\gfx.c src\audio_win.c src\plugin.c ^
-  src\rust_bridge.c src\lua_bridge.c src\api.c src\builtin_modules.c src\main.c ^
+  src\rust_bridge.c src\lua_bridge.c src\api.c src\builtin_modules.c src\embed.c src\main.c ^
   vendor\lua\src\*.c ^
   rust\target\x86_64-pc-windows-gnu\release\libiskra_rust.a ^
   -DISKRA_HAVE_RUST ^
@@ -153,6 +155,71 @@ g++ -std=c++17 -O2 -shared -static-libgcc -static-libstdc++ ^
   -Isrc plugins\cpp_demo.cpp -o plugins\cpp_demo.dll
 iskra.exe examples/plugin_demo.isk
 ```
+
+### C++: the `cpp.*` set
+
+`plugins/cpp_std.cpp` is an extended C++ library: strings, lists, statistics
+and numbers. Build with:
+
+```bat
+g++ -std=c++17 -O2 -shared -static-libgcc -static-libstdc++ ^
+  -Isrc plugins\cpp_std.cpp -o plugins\cpp_std.dll
+```
+
+```python
+load_plugin("plugins/cpp_std.dll")
+
+print(cpp.upper("iskra"))          # ISKRA
+print(cpp.split("a,b,c", ","))     # ["a", "b", "c"]
+print(cpp.sort([3, 1, 2]))         # [1, 2, 3]
+print(cpp.median([4, 1, 3, 2]))    # 2.5
+print(cpp.primes(20))              # [2, 3, 5, 7, 11, 13, 17, 19]
+print(cpp.hex(255), cpp.bin(10))   # 0xff 0b1010
+```
+
+37 functions: `upper`, `lower`, `trim`, `ltrim`, `rtrim`, `replace`, `split`,
+`join`, `starts_with`, `ends_with`, `contains`, `repeat`, `reverse`, `pad_left`,
+`pad_right`, `count`, `sort`, `unique`, `sum`, `product`, `min`, `max`, `mean`,
+`median`, `variance`, `stddev`, `clamp`, `lerp`, `gcd`, `lcm`, `is_prime`,
+`factorial`, `fibonacci`, `primes`, `hex`, `bin`, `version`.
+
+Demo: `examples/cpp_std.isk`, test: `tests/cpp_std.isk`. Details: `docs/CPP.md`.
+
+### Embedding in C++
+
+```cpp
+#include "iskra.hpp"
+
+iskra::VM vm;
+vm.run("fn add(a, b): return a + b");
+int sum = vm.call("add", {
+    iskra::Value::integer(&vm, 2),
+    iskra::Value::integer(&vm, 40)
+}).asInt();
+```
+
+`tools\build_cpp.ps1` builds `dist\iskra_core.dll`, `dist\cpp_embed.exe`
+and `plugins\cpp_std.dll`. Example: `examples/cpp_embed.cpp`, docs:
+`docs/CPP.md`.
+
+### Kotlin / JVM
+
+```kotlin
+import org.iskra.Iskra
+
+Iskra().use { iskra ->
+    iskra.run("fn add(a, b): return a + b")
+    println(iskra.call("add", 2, 40))   // 42
+    println(iskra.eval("6 * 7"))        // 42
+    iskra.set("xs", listOf(3, 1, 2))
+    println(iskra.eval("sum(xs)"))      // 6
+}
+```
+
+Bindings live in `bindings/kotlin` (mirrored Java classes in `bindings/java`).
+`tools\build_jvm.ps1` builds `dist\iskra_jvm.dll` and runs the Java test,
+`tools\build_kotlin.ps1` compiles and runs the Kotlin demo.
+Docs: `docs/KOTLIN.md`.
 
 The Rust component (`rust/`, `no_std`) is linked into `iskra.exe` and the APK. It
 provides the `rust` namespace (31 functions):
@@ -474,6 +541,8 @@ Key names: `a`–`z`, `0`–`9`, `space`, `enter`, `escape` / `esc`, `left`, `ri
 - `examples/3d.isk` — 3D: cube, sphere, cylinder, camera.
 - `examples/music.isk` — music and sound.
 - `examples/plugin_demo.isk` — C++ plugin.
+- `examples/cpp_std.isk` — the `cpp.*` set (37 functions).
+- `examples/cpp_embed.cpp` — embedding Iskra in C++ (`iskra.hpp`).
 - `examples/mathdemo.isk`, `examples/geometry.isk` — custom modules.
 - `examples/use_module.isk` — importing your own modules.
 - `examples/stdlib.isk` — standard modules overview.
@@ -497,8 +566,15 @@ src/
   gfx.c          raylib bindings
   gfx_stub.c     gfx stub for Android
   api.h/.c       shared source runner (CLI and Android)
+  embed.h/.c     C embedding API: eval/call/value serialization
+  iskra.hpp      header-only C++17: iskra::VM and iskra::Value
+  iskra_plugin.hpp  header-only C++ plugin helper kit
+  jvm_bridge.c   JNI bridge for Kotlin/Java
   main.c         CLI and REPL
 android/         Android project, JNI bridge and APK build
+bindings/        Kotlin and Java wrappers (org.iskra)
+plugins/         C/C++ plugins, including cpp_std (cpp.*)
+tools/           C++/JVM/Kotlin builds, releases and installer
 rust/            Rust component linked into the Android build
 vendor/raylib/   raylib 6.2.0 (header and static libraries)
 ```

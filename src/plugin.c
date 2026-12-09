@@ -46,7 +46,7 @@ static bool bi_load_plugin(VM* vm, int argc, Value* args, Value* out) {
     }
 #endif
 
-    IskraPluginApi api;
+    static IskraPluginApi api;
     memset(&api, 0, sizeof(api));
     api.version = ISKRA_PLUGIN_VERSION;
     api.define_native = isk_define_native;

@@ -1,0 +1,46 @@
+# C++ standard plugin demo.
+# Build the plugin first (from the project root):
+#   g++ -std=c++17 -O2 -shared -static-libgcc -static-libstdc++ -Isrc plugins/cpp_std.cpp -o plugins/cpp_std.dll
+#
+# Run:
+#   iskra.exe examples/cpp_std.isk
+
+let path = "plugins/cpp_std.dll"
+if not file_exists(path):
+    path = "../plugins/cpp_std.dll"
+
+if not file_exists(path):
+    print("plugin not built:", path)
+    exit(1)
+
+print("loaded:", load_plugin(path))
+print(cpp.version())
+
+let text = "the quick brown fox jumps over the lazy dog"
+let words = cpp.split(text, " ")
+print("words:", words)
+print("title:", cpp.join(words, " "))
+print("upper:", cpp.upper(text))
+
+let numbers = [17, 3, 42, 8, 3, 15, 42, 1]
+print("numbers:", numbers)
+print("sorted:", cpp.sort(numbers))
+print("unique:", cpp.unique(numbers))
+print("sum:", cpp.sum(numbers))
+print("mean:", cpp.mean(numbers))
+print("median:", cpp.median(numbers))
+print("stddev:", cpp.stddev(numbers))
+print("min/max:", cpp.min(numbers), cpp.max(numbers))
+
+print("gcd(48, 18):", cpp.gcd(48, 18))
+print("lcm(21, 6):", cpp.lcm(21, 6))
+print("primes below 40:", cpp.primes(40))
+print("is_prime(97):", cpp.is_prime(97))
+print("fibonacci(50):", cpp.fibonacci(50))
+print("hex(255):", cpp.hex(255), "bin(10):", cpp.bin(10))
+
+print("trim:", "[" + cpp.trim("   Iskra   ") + "]")
+print("starts/ends:", cpp.starts_with(text, "the"), cpp.ends_with(text, "dog"))
+print("replace:", cpp.replace(text, "fox", "cat"))
+print("pad:", cpp.pad_left("42", 6, "0"), cpp.pad_right("42", 6, "."))
+print("clamp/lerp:", cpp.clamp(150, 0, 100), cpp.lerp(10, 20, 0.5))

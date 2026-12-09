@@ -17,6 +17,7 @@ dist/
 *.exe
 *.apk
 *.idsig
+*.dll
 *.zip
 
 # Secrets and local files

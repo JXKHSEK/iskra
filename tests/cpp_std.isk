@@ -1,0 +1,41 @@
+# C++ standard plugin test.
+# Build the plugin first (from the project root):
+#   g++ -std=c++17 -O2 -shared -static-libgcc -static-libstdc++ -Isrc plugins/cpp_std.cpp -o plugins/cpp_std.dll
+
+let path = "plugins/cpp_std.dll"
+if not file_exists(path):
+    path = "../plugins/cpp_std.dll"
+
+if not file_exists(path):
+    print("plugin not built:", path)
+    exit(1)
+
+print("load:", load_plugin(path))
+print(cpp.version())
+
+print("upper:", cpp.upper("iskra"))
+print("lower:", cpp.lower("ISKRA"))
+print("trim:", "[" + cpp.trim("  hi  ") + "]")
+print("replace:", cpp.replace("a-b-c", "-", "+"))
+print("split:", cpp.split("a,b,,c", ","))
+print("join:", cpp.join([1, "x", true], "-"))
+print("starts/ends/contains:", cpp.starts_with("iskra", "is"), cpp.ends_with("iskra", "ra"), cpp.contains("iskra", "kr"))
+print("repeat/reverse:", cpp.repeat("ab", 3), cpp.reverse("abc"))
+print("pad:", cpp.pad_left("7", 3, "0"), cpp.pad_right("7", 3, "."))
+print("count:", cpp.count("aaaa", "aa"))
+
+print("sort:", cpp.sort([3, 1, 2]))
+print("unique:", cpp.unique([3, 1, 3, 2, 1]))
+print("sum/product:", cpp.sum([1, 2, 3, 4]), cpp.product([2, 3, 4]))
+print("min/max:", cpp.min([3, 1, 2]), cpp.max([3, 1, 2]))
+print("mean/median:", cpp.mean([1, 2, 3, 4]), cpp.median([4, 1, 3, 2]))
+print("variance/stddev:", cpp.variance([2, 4, 4, 4, 5, 5, 7, 9]), cpp.stddev([2, 4, 4, 4, 5, 5, 7, 9]))
+
+print("clamp/lerp:", cpp.clamp(15, 0, 10), cpp.lerp(0, 10, 0.25))
+print("gcd/lcm:", cpp.gcd(48, 18), cpp.lcm(4, 6))
+print("prime:", cpp.is_prime(97), "factorial:", cpp.factorial(10), "fib:", cpp.fibonacci(30))
+print("primes:", cpp.primes(20))
+print("hex/bin:", cpp.hex(255), cpp.bin(10))
+
+print("legacy alias:", cpp_upper("works"))
+print("cpp std OK")

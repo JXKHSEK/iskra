@@ -9,7 +9,7 @@ if exist "%RUSTLIB%" set RUSTFLAGS=-DISKRA_HAVE_RUST "%RUSTLIB%"
 
 "%GCC%" -std=c11 -O2 -Wall -Wextra -Isrc -Ivendor\raylib -Ivendor\lua\src ^
   src\value.c src\lexer.c src\ast.c src\parser.c src\compiler.c ^
-  src\vm.c src\builtins.c src\gfx.c src\audio_win.c src\plugin.c src\rust_bridge.c src\api.c ^
+  src\vm.c src\builtins.c src\gfx.c src\audio_win.c src\plugin.c src\rust_bridge.c src\api.c src\embed.c ^
   src\lua_bridge.c src\builtin_modules.c src\main.c vendor\lua\src\*.c ^
   %RUSTFLAGS% ^
   -Lvendor\raylib -lraylib -lopengl32 -lgdi32 -lwinmm -lshell32 -lm ^

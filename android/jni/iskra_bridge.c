@@ -42,7 +42,7 @@ static jstring new_utf8_string(JNIEnv* env, const char* text) {
     if (text == NULL) text = "";
 
     size_t bytes = strlen(text);
-    size_t capacity = bytes + 1;
+    size_t capacity = bytes * 2 + 2;
     jchar* units = (jchar*)malloc(capacity * sizeof(jchar));
     if (units == NULL) {
         return (*env)->NewStringUTF(env, "[out of memory]");
@@ -50,7 +50,7 @@ static jstring new_utf8_string(JNIEnv* env, const char* text) {
 
     size_t count = 0;
     size_t i = 0;
-    while (i < bytes && count + 2 < capacity) {
+    while (i < bytes && count + 2 <= capacity) {
         unsigned char first = (unsigned char)text[i];
         uint32_t code = 0xFFFD;
         size_t extra = 0;
