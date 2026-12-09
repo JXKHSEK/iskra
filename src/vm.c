@@ -83,6 +83,7 @@ void isk_vm_free(VM* vm) {
     vm->frame_count = 0;
     vm->globals = NULL;
     vm->open_upvalues = NULL;
+    memset(vm->global_cache, 0, sizeof(vm->global_cache));
 }
 
 static ObjUpvalue* capture_upvalue(VM* vm, Value* local) {
@@ -113,6 +114,14 @@ static void close_upvalues(VM* vm, Value* last) {
         upvalue->location = &upvalue->closed;
         vm->open_upvalues = upvalue->next;
     }
+}
+
+static inline bool fast_truthy(Value value) {
+    if (value.type == VAL_BOOL) return value.as.boolean;
+    if (value.type == VAL_INT) return value.as.integer != 0;
+    if (value.type == VAL_FLOAT) return value.as.floating != 0.0;
+    if (value.type == VAL_NIL) return false;
+    return isk_is_truthy(value);
 }
 
 static bool as_index(Value value, int64_t* out) {
@@ -419,12 +428,22 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
             case OP_GET_LOCAL: isk_vm_push(vm, frame->slots[instr.a]); break;
             case OP_SET_LOCAL: frame->slots[instr.a] = isk_vm_peek(vm, 0); break;
             case OP_GET_GLOBAL: {
-                Value name = frame->closure->function->chunk.constants[instr.a];
-                Value value;
-                if (!isk_map_get(vm->globals, name, &value)) {
-                    isk_vm_runtime_error(vm, "undefined variable '%s'", ISK_AS_STRING(name)->chars);
+                ObjString* name = ISK_AS_STRING(frame->closure->function->chunk.constants[instr.a]);
+                uint32_t ci = ((uint32_t)(uintptr_t)name >> 4) & (ISK_GLOBAL_CACHE_SIZE - 1);
+                GlobalCache* gc = &vm->global_cache[ci];
+                if (gc->name == name && gc->version == vm->globals->version) {
+                    isk_vm_push(vm, vm->globals->entries[gc->entry].value);
                     break;
                 }
+                Value value;
+                int entry = 0;
+                if (!isk_map_lookup(vm->globals, ISK_OBJ(name), &value, &entry)) {
+                    isk_vm_runtime_error(vm, "undefined variable '%s'", name->chars);
+                    break;
+                }
+                gc->name = name;
+                gc->entry = entry;
+                gc->version = vm->globals->version;
                 isk_vm_push(vm, value);
                 break;
             }
@@ -439,14 +458,24 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 break;
             }
             case OP_SET_GLOBAL: {
-                Value name = frame->closure->function->chunk.constants[instr.a];
-                Value old;
-                if (!isk_map_get(vm->globals, name, &old)) {
-                    isk_vm_runtime_error(vm, "undefined variable '%s'", ISK_AS_STRING(name)->chars);
+                ObjString* name = ISK_AS_STRING(frame->closure->function->chunk.constants[instr.a]);
+                Value value = isk_vm_peek(vm, 0);
+                uint32_t ci = ((uint32_t)(uintptr_t)name >> 4) & (ISK_GLOBAL_CACHE_SIZE - 1);
+                GlobalCache* gc = &vm->global_cache[ci];
+                if (gc->name == name && gc->version == vm->globals->version) {
+                    vm->globals->entries[gc->entry].value = value;
                     break;
                 }
-                Value value = isk_vm_peek(vm, 0);
-                isk_map_set(vm, vm->globals, name, value);
+                Value old;
+                int entry = 0;
+                if (!isk_map_lookup(vm->globals, ISK_OBJ(name), &old, &entry)) {
+                    isk_vm_runtime_error(vm, "undefined variable '%s'", name->chars);
+                    break;
+                }
+                vm->globals->entries[entry].value = value;
+                gc->name = name;
+                gc->entry = entry;
+                gc->version = vm->globals->version;
                 break;
             }
             case OP_GET_UPVAL:
@@ -520,9 +549,108 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 isk_vm_push(vm, value);
                 break;
             }
-            case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_FLOORDIV:
-            case OP_MOD: case OP_POW: case OP_EQ: case OP_NEQ: case OP_LT:
-            case OP_LE: case OP_GT: case OP_GE: case OP_BAND: case OP_BOR:
+            /* Integer fast paths: skip the run_binary call for the most common case. */
+            case OP_ADD: {
+                Value a = vm->stack_top[-2];
+                Value b = vm->stack_top[-1];
+                if (a.type == VAL_INT && b.type == VAL_INT) {
+                    vm->stack_top[-2] = ISK_INT((int64_t)((uint64_t)a.as.integer + (uint64_t)b.as.integer));
+                    vm->stack_top--;
+                    break;
+                }
+                if (!run_binary(vm, OP_ADD, instr.line)) break;
+                break;
+            }
+            case OP_SUB: {
+                Value a = vm->stack_top[-2];
+                Value b = vm->stack_top[-1];
+                if (a.type == VAL_INT && b.type == VAL_INT) {
+                    vm->stack_top[-2] = ISK_INT((int64_t)((uint64_t)a.as.integer - (uint64_t)b.as.integer));
+                    vm->stack_top--;
+                    break;
+                }
+                if (!run_binary(vm, OP_SUB, instr.line)) break;
+                break;
+            }
+            case OP_MUL: {
+                Value a = vm->stack_top[-2];
+                Value b = vm->stack_top[-1];
+                if (a.type == VAL_INT && b.type == VAL_INT) {
+                    vm->stack_top[-2] = ISK_INT((int64_t)((uint64_t)a.as.integer * (uint64_t)b.as.integer));
+                    vm->stack_top--;
+                    break;
+                }
+                if (!run_binary(vm, OP_MUL, instr.line)) break;
+                break;
+            }
+            case OP_LT: {
+                Value a = vm->stack_top[-2];
+                Value b = vm->stack_top[-1];
+                if (a.type == VAL_INT && b.type == VAL_INT) {
+                    vm->stack_top[-2] = ISK_BOOL(a.as.integer < b.as.integer);
+                    vm->stack_top--;
+                    break;
+                }
+                if (!run_binary(vm, OP_LT, instr.line)) break;
+                break;
+            }
+            case OP_LE: {
+                Value a = vm->stack_top[-2];
+                Value b = vm->stack_top[-1];
+                if (a.type == VAL_INT && b.type == VAL_INT) {
+                    vm->stack_top[-2] = ISK_BOOL(a.as.integer <= b.as.integer);
+                    vm->stack_top--;
+                    break;
+                }
+                if (!run_binary(vm, OP_LE, instr.line)) break;
+                break;
+            }
+            case OP_GT: {
+                Value a = vm->stack_top[-2];
+                Value b = vm->stack_top[-1];
+                if (a.type == VAL_INT && b.type == VAL_INT) {
+                    vm->stack_top[-2] = ISK_BOOL(a.as.integer > b.as.integer);
+                    vm->stack_top--;
+                    break;
+                }
+                if (!run_binary(vm, OP_GT, instr.line)) break;
+                break;
+            }
+            case OP_GE: {
+                Value a = vm->stack_top[-2];
+                Value b = vm->stack_top[-1];
+                if (a.type == VAL_INT && b.type == VAL_INT) {
+                    vm->stack_top[-2] = ISK_BOOL(a.as.integer >= b.as.integer);
+                    vm->stack_top--;
+                    break;
+                }
+                if (!run_binary(vm, OP_GE, instr.line)) break;
+                break;
+            }
+            case OP_EQ: {
+                Value a = vm->stack_top[-2];
+                Value b = vm->stack_top[-1];
+                if (a.type == VAL_INT && b.type == VAL_INT) {
+                    vm->stack_top[-2] = ISK_BOOL(a.as.integer == b.as.integer);
+                    vm->stack_top--;
+                    break;
+                }
+                if (!run_binary(vm, OP_EQ, instr.line)) break;
+                break;
+            }
+            case OP_NEQ: {
+                Value a = vm->stack_top[-2];
+                Value b = vm->stack_top[-1];
+                if (a.type == VAL_INT && b.type == VAL_INT) {
+                    vm->stack_top[-2] = ISK_BOOL(a.as.integer != b.as.integer);
+                    vm->stack_top--;
+                    break;
+                }
+                if (!run_binary(vm, OP_NEQ, instr.line)) break;
+                break;
+            }
+            case OP_DIV: case OP_FLOORDIV:
+            case OP_MOD: case OP_POW: case OP_BAND: case OP_BOR:
             case OP_BXOR: case OP_SHL: case OP_SHR:
                 if (!run_binary(vm, (OpCode)instr.op, instr.line)) break;
                 break;
@@ -534,7 +662,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 vm->stack_top[-1] = value;
                 break;
             }
-            case OP_NOT: vm->stack_top[-1] = ISK_BOOL(!isk_is_truthy(vm->stack_top[-1])); break;
+            case OP_NOT: vm->stack_top[-1] = ISK_BOOL(!fast_truthy(vm->stack_top[-1])); break;
             case OP_BNOT: {
                 Value value = isk_vm_peek(vm, 0);
                 if (!ISK_IS_INT(value)) { isk_vm_runtime_error(vm, "bitwise not needs an integer"); break; }
@@ -543,10 +671,10 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
             }
             case OP_JUMP: frame->ip += instr.a; break;
             case OP_JUMP_IF_FALSE:
-                if (!isk_is_truthy(isk_vm_peek(vm, 0))) frame->ip += instr.a;
+                if (!fast_truthy(isk_vm_peek(vm, 0))) frame->ip += instr.a;
                 break;
             case OP_JUMP_IF_TRUE:
-                if (isk_is_truthy(isk_vm_peek(vm, 0))) frame->ip += instr.a;
+                if (fast_truthy(isk_vm_peek(vm, 0))) frame->ip += instr.a;
                 break;
             case OP_CALL: {
                 int argc = instr.a;
@@ -658,6 +786,26 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
             }
             case OP_ITER_NEXT: {
                 ObjIterator* it = (ObjIterator*)ISK_AS_OBJ(isk_vm_peek(vm, 0));
+                if (it->kind == ITER_RANGE) {
+                    if (it->step > 0 ? it->current >= it->stop : it->current <= it->stop) {
+                        vm->stack_top--;
+                        frame->ip += instr.a;
+                    } else {
+                        *vm->stack_top++ = ISK_INT(it->current);
+                        it->current += it->step;
+                    }
+                    break;
+                }
+                if (it->kind == ITER_LIST) {
+                    ObjList* list = ISK_AS_LIST(it->source);
+                    if (it->index >= list->count) {
+                        vm->stack_top--;
+                        frame->ip += instr.a;
+                    } else {
+                        *vm->stack_top++ = list->items[it->index++];
+                    }
+                    break;
+                }
                 Value value;
                 if (!isk_iterator_next(vm, it, &value)) {
                     vm->stack_top--;

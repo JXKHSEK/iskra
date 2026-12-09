@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 setlocal
 set GCC=C:\Users\nikik\Downloads\w64devkit\bin\gcc.exe
 if not exist "%GCC%" set GCC=gcc

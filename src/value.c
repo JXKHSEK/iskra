@@ -318,6 +318,7 @@ static void map_rebuild_index(VM* vm, ObjMap* map, int new_capacity) {
         index[slot] = i + 1;
         map->index_used++;
     }
+    map->version++;
 }
 
 ObjMap* isk_map_new(VM* vm) {
@@ -328,6 +329,7 @@ ObjMap* isk_map_new(VM* vm) {
     map->index = NULL;
     map->index_capacity = 0;
     map->index_used = 0;
+    map->version = 0;
     return map;
 }
 
@@ -361,6 +363,7 @@ bool isk_map_set(VM* vm, ObjMap* map, Value key, Value value) {
     map->count++;
     if (map->index[slot] == 0) map->index_used++;
     map->index[slot] = entry_index + 1;
+    map->version++;
     return true;
 }
 
@@ -371,6 +374,19 @@ bool isk_map_get(ObjMap* map, Value key, Value* out) {
     int slot = map_find_slot(map, key, hash, &found);
     if (!found) return false;
     *out = map->entries[map->index[slot] - 1].value;
+    return true;
+}
+
+/* Like isk_map_get, but also reports the stable entry index for caching. */
+bool isk_map_lookup(ObjMap* map, Value key, Value* out, int* entry_index) {
+    if (!value_is_hashable(key) || map->index_capacity == 0) return false;
+    uint32_t hash = isk_hash_value(key);
+    bool found = false;
+    int slot = map_find_slot(map, key, hash, &found);
+    if (!found) return false;
+    int entry = map->index[slot] - 1;
+    *out = map->entries[entry].value;
+    if (entry_index) *entry_index = entry;
     return true;
 }
 
@@ -385,6 +401,7 @@ bool isk_map_delete(VM* vm, ObjMap* map, Value key) {
     map->entries[entry - 1].used = false;
     map->index[slot] = MAP_TOMBSTONE;
     map->count--;
+    map->version++;
     return true;
 }
 

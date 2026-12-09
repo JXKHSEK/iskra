@@ -115,6 +115,7 @@ struct ObjMap {
     int* index;
     int index_capacity;
     int index_used;
+    uint32_t version;
 };
 
 struct ObjFunction {
@@ -175,12 +176,21 @@ typedef struct CallFrame {
     Value* slots;
 } CallFrame;
 
+typedef struct GlobalCache {
+    const ObjString* name;
+    int entry;
+    uint32_t version;
+} GlobalCache;
+
+#define ISK_GLOBAL_CACHE_SIZE 512
+
 struct VM {
     Value stack[ISK_STACK_MAX];
     Value* stack_top;
     CallFrame frames[ISK_MAX_FRAMES];
     int frame_count;
     ObjMap* globals;
+    GlobalCache global_cache[ISK_GLOBAL_CACHE_SIZE];
     ObjUpvalue* open_upvalues;
     size_t bytes_allocated;
     size_t next_gc;
@@ -217,6 +227,7 @@ bool isk_list_get(ObjList* list, int64_t index, Value* out);
 ObjMap* isk_map_new(VM* vm);
 bool isk_map_set(VM* vm, ObjMap* map, Value key, Value value);
 bool isk_map_get(ObjMap* map, Value key, Value* out);
+bool isk_map_lookup(ObjMap* map, Value key, Value* out, int* entry_index);
 bool isk_map_delete(VM* vm, ObjMap* map, Value key);
 ObjRange* isk_range_new(VM* vm, int64_t start, int64_t stop, int64_t step);
 ObjIterator* isk_iterator_new(VM* vm, Value iterable);
