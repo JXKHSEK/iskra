@@ -91,6 +91,25 @@ static void blacken(VM* vm, Obj* obj) {
             break;
         }
         case OBJ_RANGE: break;
+        case OBJ_CLASS: {
+            ObjClass* klass = (ObjClass*)obj;
+            isk_mark_object(vm, (Obj*)klass->name);
+            isk_mark_object(vm, (Obj*)klass->base);
+            isk_mark_object(vm, (Obj*)klass->methods);
+            break;
+        }
+        case OBJ_INSTANCE: {
+            ObjInstance* inst = (ObjInstance*)obj;
+            isk_mark_object(vm, (Obj*)inst->klass);
+            isk_mark_object(vm, (Obj*)inst->fields);
+            break;
+        }
+        case OBJ_BOUND_METHOD: {
+            ObjBoundMethod* bound = (ObjBoundMethod*)obj;
+            isk_mark_value(vm, bound->receiver);
+            isk_mark_object(vm, (Obj*)bound->method);
+            break;
+        }
     }
 }
 
@@ -148,6 +167,9 @@ static void free_object(VM* vm, Obj* obj) {
         case OBJ_UPVALUE: isk_realloc(vm, obj, sizeof(ObjUpvalue), 0); break;
         case OBJ_ITERATOR: isk_realloc(vm, obj, sizeof(ObjIterator), 0); break;
         case OBJ_RANGE: isk_realloc(vm, obj, sizeof(ObjRange), 0); break;
+        case OBJ_CLASS: isk_realloc(vm, obj, sizeof(ObjClass), 0); break;
+        case OBJ_INSTANCE: isk_realloc(vm, obj, sizeof(ObjInstance), 0); break;
+        case OBJ_BOUND_METHOD: isk_realloc(vm, obj, sizeof(ObjBoundMethod), 0); break;
     }
 }
 
@@ -513,6 +535,73 @@ ObjClosure* isk_closure_new(VM* vm, ObjFunction* function) {
     return closure;
 }
 
+ObjClass* isk_class_new(VM* vm, ObjString* name, ObjClass* base) {
+    isk_vm_push(vm, ISK_OBJ(name));
+    isk_vm_push(vm, base ? ISK_OBJ(base) : ISK_NIL);
+    ObjClass* klass = (ObjClass*)allocate_object(vm, sizeof(ObjClass), OBJ_CLASS);
+    klass->name = name;
+    klass->base = base;
+    klass->methods = NULL;
+    isk_vm_push(vm, ISK_OBJ(klass));
+    klass->methods = isk_map_new(vm);
+    isk_vm_pop(vm);
+    isk_vm_pop(vm);
+    isk_vm_pop(vm);
+    return klass;
+}
+
+ObjInstance* isk_instance_new(VM* vm, ObjClass* klass) {
+    isk_vm_push(vm, ISK_OBJ(klass));
+    ObjInstance* inst = (ObjInstance*)allocate_object(vm, sizeof(ObjInstance), OBJ_INSTANCE);
+    inst->klass = klass;
+    inst->fields = NULL;
+    isk_vm_push(vm, ISK_OBJ(inst));
+    inst->fields = isk_map_new(vm);
+    isk_vm_pop(vm);
+    isk_vm_pop(vm);
+    return inst;
+}
+
+ObjBoundMethod* isk_bound_method_new(VM* vm, Value receiver, ObjClosure* method) {
+    isk_vm_push(vm, receiver);
+    isk_vm_push(vm, ISK_OBJ(method));
+    ObjBoundMethod* bound = (ObjBoundMethod*)allocate_object(vm, sizeof(ObjBoundMethod), OBJ_BOUND_METHOD);
+    bound->receiver = receiver;
+    bound->method = method;
+    isk_vm_pop(vm);
+    isk_vm_pop(vm);
+    return bound;
+}
+
+ObjClosure* isk_class_find_method(ObjClass* klass, ObjString* name) {
+    for (ObjClass* cursor = klass; cursor; cursor = cursor->base) {
+        Value value;
+        if (isk_map_get(cursor->methods, ISK_OBJ(name), &value) &&
+            value.type == VAL_OBJ && ISK_AS_OBJ(value)->type == OBJ_CLOSURE)
+            return (ObjClosure*)ISK_AS_OBJ(value);
+    }
+    return NULL;
+}
+
+ObjClosure* isk_class_find_method_cstr(ObjClass* klass, const char* name, int len) {
+    for (ObjClass* cursor = klass; cursor; cursor = cursor->base) {
+        ObjMap* methods = cursor->methods;
+        for (int i = 0; i < methods->count; i++) {
+            MapEntry* entry = &methods->entries[i];
+            if (!entry->used) continue;
+            if (entry->key.type != VAL_OBJ) continue;
+            Obj* key = ISK_AS_OBJ(entry->key);
+            if (key->type != OBJ_STRING) continue;
+            ObjString* key_str = (ObjString*)key;
+            if (key_str->length == len && memcmp(key_str->chars, name, (size_t)len) == 0 &&
+                entry->value.type == VAL_OBJ &&
+                ISK_AS_OBJ(entry->value)->type == OBJ_CLOSURE)
+                return (ObjClosure*)ISK_AS_OBJ(entry->value);
+        }
+    }
+    return NULL;
+}
+
 /* ---------------- string builder ---------------- */
 
 void isk_sb_init(StringBuilder* sb) {
@@ -586,6 +675,9 @@ const char* isk_type_name(Value value) {
                 case OBJ_UPVALUE: return "upvalue";
                 case OBJ_ITERATOR: return "iterator";
                 case OBJ_RANGE: return "range";
+                case OBJ_CLASS: return "class";
+                case OBJ_INSTANCE: return "instance";
+                case OBJ_BOUND_METHOD: return "method";
             }
         }
     }
@@ -808,6 +900,31 @@ static void print_value_inner(VM* vm, Value value, StringBuilder* sb, int depth,
                 }
                 case OBJ_ITERATOR: isk_sb_append_cstr(sb, "<iterator>"); break;
                 case OBJ_UPVALUE: isk_sb_append_cstr(sb, "<upvalue>"); break;
+                case OBJ_CLASS: {
+                    ObjClass* klass = (ObjClass*)obj;
+                    isk_sb_append_cstr(sb, "<class ");
+                    if (klass->name) isk_sb_append(sb, klass->name->chars, klass->name->length);
+                    else isk_sb_append_cstr(sb, "?");
+                    isk_sb_append_char(sb, '>');
+                    break;
+                }
+                case OBJ_INSTANCE: {
+                    ObjInstance* inst = (ObjInstance*)obj;
+                    isk_sb_append_char(sb, '<');
+                    if (inst->klass && inst->klass->name)
+                        isk_sb_append(sb, inst->klass->name->chars, inst->klass->name->length);
+                    else isk_sb_append_cstr(sb, "instance");
+                    isk_sb_append_cstr(sb, " instance>");
+                    break;
+                }
+                case OBJ_BOUND_METHOD: {
+                    ObjFunction* fn = ((ObjBoundMethod*)obj)->method->function;
+                    isk_sb_append_cstr(sb, "<bound ");
+                    if (fn->name) isk_sb_append(sb, fn->name->chars, fn->name->length);
+                    else isk_sb_append_cstr(sb, "method");
+                    isk_sb_append_char(sb, '>');
+                    break;
+                }
             }
             break;
         }

@@ -1,3 +1,5 @@
+<img src="assets/icon/iskra_icon_256.png" width="112" align="right" alt="Iskra icon">
+
 # Iskra
 
 [Русский](README.md) | **English**
@@ -18,6 +20,8 @@ Hello, Iskra!
 - `let`, `fn`, `if / elif / else`, `while`, `for ... in`, `return`, `break`, `continue`, `pass`.
 - Dynamic values: `nil`, `bool`, `int` (64-bit), `float` (double), `string`, `list`, `map`, `range`, functions.
 - Closures and recursion.
+- Classes with inheritance, `new`, methods, `self`; exceptions `try / catch / finally / throw`.
+- Multiline lists and maps, `!` as logical `not`.
 - Modules: `import mathx`, `import "lib/util.isk"`, `import modules.helper`.
 - 20 standard modules: `strings`, `collections`, `path`, `random`, `mathx`, `json`, `set`, `algo`, `os`, `codecs`, `crypto`, `datetime`, `stats`, `matrix`, `csv`, `ini`, `bigint`, `uuid`, `svg`, `table`.
 - Cryptography and codecs in pure Iskra: SHA-256, HMAC, PBKDF2, Base64, hex, URL, CRC32.
@@ -29,8 +33,8 @@ Hello, Iskra!
 - Built-in raylib graphics: window, shapes, text, input, time, FPS, **2D and 3D**.
 - Music: `music.play`, `music.stop`, `music.volume`, `music.playing`.
 - C/C++/Rust extensions via `load_plugin("plugin.dll")`; 31 Rust functions in `rust.*`.
-- C++: a ready-made `cpp.*` set (37 functions) and interpreter embedding via `iskra.hpp`.
-- Kotlin/JVM: JNI bindings in `bindings/kotlin` with automatic value conversion.
+- C++: a ready-made `cpp.*` set (93 functions), `algo.*` algorithms (27 functions) and interpreter embedding via `iskra.hpp`.
+- Kotlin/JVM: JNI bindings, typed helpers, `IskraResult`, a DSL, collection wrappers and automated tests.
 - Embedded Lua 5.4: `lua.run`, `lua.eval`, `lua.call`, `lua.get`, `lua.set`,
   `lua.do_file` — with no Lua access to `io`, `os`, `package` or `debug`.
 - Lightweight IDE `iskra_ide.exe`: syntax highlighting, run, check, console.
@@ -42,7 +46,7 @@ Hello, Iskra!
 
 Iskra deliberately stays small:
 
-- `iskra.exe` — about **1.6 MB** (interpreter + raylib + Lua, no external DLLs).
+- `iskra.exe` — about **1.75 MB** (interpreter + raylib + Lua, no external DLLs).
 - Sources without `vendor/` — under 1 MB.
 - Android APK — `arm64-v8a` only, no Gradle scaffolding and no Rust std
   (`no_std` component), about **0.55 MB**.
@@ -177,13 +181,47 @@ print(cpp.primes(20))              # [2, 3, 5, 7, 11, 13, 17, 19]
 print(cpp.hex(255), cpp.bin(10))   # 0xff 0b1010
 ```
 
-37 functions: `upper`, `lower`, `trim`, `ltrim`, `rtrim`, `replace`, `split`,
-`join`, `starts_with`, `ends_with`, `contains`, `repeat`, `reverse`, `pad_left`,
-`pad_right`, `count`, `sort`, `unique`, `sum`, `product`, `min`, `max`, `mean`,
-`median`, `variance`, `stddev`, `clamp`, `lerp`, `gcd`, `lcm`, `is_prime`,
-`factorial`, `fibonacci`, `primes`, `hex`, `bin`, `version`.
+93 functions in six groups:
+
+| Group | Functions |
+| --- | --- |
+| Strings | `upper`, `lower`, `trim`, `ltrim`, `rtrim`, `capitalize`, `title`, `swap_case`, `replace`, `split`, `join`, `lines`, `words`, `repeat`, `reverse`, `pad_left`, `pad_right`, `center`, `strip_prefix`, `strip_suffix`, `truncate`, `chars`, `count`, `index_of`, `last_index_of`, `compare`, `levenshtein`, `slug` |
+| Characters | `is_digit`, `is_alpha`, `is_space`, `starts_with`, `ends_with`, `contains` |
+| Lists | `sort`, `unique`, `sum`, `product`, `min`, `max`, `mean`, `median`, `variance`, `stddev`, `percentile`, `gcd_list`, `slice`, `take`, `drop`, `flatten`, `chunk`, `zip`, `enumerate`, `index_of_item`, `compact`, `reverse_list`, `rotate`, `union`, `intersection`, `difference`, `range_list` |
+| Numbers | `clamp`, `lerp`, `sign`, `is_even`, `is_odd`, `sum_digits`, `prime_factors`, `next_prime`, `round_to`, `gcd`, `lcm`, `is_prime`, `factorial`, `fibonacci`, `primes`, `deg`, `rad`, `hypot`, `log2`, `log10` |
+| Codecs | `hex`, `bin`, `hex_encode`, `hex_decode`, `base64_encode`, `base64_decode`, `crc32`, `fnv1a`, `parse_int`, `parse_float`, `format_float` |
+| Other | `version` |
 
 Demo: `examples/cpp_std.isk`, test: `tests/cpp_std.isk`. Details: `docs/CPP.md`.
+
+### C++: `algo.*` algorithms
+
+`plugins/cpp_algo.cpp` adds 27 algorithms and data structures: searching,
+dynamic programming, graphs, matrices and combinatorics. Build:
+
+```bat
+g++ -std=c++17 -O2 -shared -static-libgcc -static-libstdc++ ^
+  -Isrc plugins\cpp_algo.cpp -o plugins\cpp_algo.dll
+```
+
+```python
+load_plugin("plugins/cpp_algo.dll")
+
+print(algo.binary_search([1, 3, 5, 7, 9], 7))       # 3
+print(algo.lcs("iskra", "spark"))                    # sk
+print(algo.knapsack([1, 3, 4, 5], [1, 4, 5, 7], 7)) # 9
+print(algo.dijkstra(4, [[0,1,1],[1,2,2],[0,2,4],[2,3,1]], 0))
+print(algo.n_queens(4))                              # 2
+```
+
+Functions: `binary_search`, `lower_bound`, `upper_bound`, `is_sorted`, `lcs`,
+`lcs_length`, `knapsack`, `coin_change`, `lis`, `lis_sequence`, `bfs`, `dfs`,
+`topological_sort`, `dijkstra`, `floyd_warshall`, `is_bipartite`,
+`connected_components`, `matrix_mul`, `matrix_transpose`, `matrix_identity`,
+`matrix_add`, `dot`, `hanoi`, `n_queens`, `combinations`, `permutations`,
+`version`.
+
+Demo: `examples/cpp_algo.isk`, test: `tests/cpp_algo.isk`.
 
 ### Embedding in C++
 
@@ -216,9 +254,25 @@ Iskra().use { iskra ->
 }
 ```
 
-Bindings live in `bindings/kotlin` (mirrored Java classes in `bindings/java`).
+Bindings live in `bindings/kotlin` (mirrored Java classes in `bindings/java`):
+
+- `Iskra.kt` / `IskraNative.kt` — VM and JNI;
+- `IskraResult.kt` — `Ok`/`Err`, `tryRun`, `tryEval`, `tryCall`;
+- `IskraExtensions.kt` — `callInt`, `evalList`, `runFile`, `setAll`, `function`;
+- `IskraCollections.kt` — typed `IskraList` / `IskraMap`;
+- `IskraDsl.kt` — generate Iskra source from Kotlin;
+- `demo/Demo.kt` and `demo/IskraTest.kt` — demo and 53 automated tests;
+- `build.gradle.kts` — a ready Gradle project.
+
+```kotlin
+when (val r = iskra.tryEval("21 * 2")) {
+    is IskraResult.Ok  -> println(r.value)
+    is IskraResult.Err -> println(r.message)
+}
+```
+
 `tools\build_jvm.ps1` builds `dist\iskra_jvm.dll` and runs the Java test,
-`tools\build_kotlin.ps1` compiles and runs the Kotlin demo.
+`tools\build_kotlin.ps1` compiles every Kotlin module, runs the tests and the demo.
 Docs: `docs/KOTLIN.md`.
 
 The Rust component (`rust/`, `no_std`) is linked into `iskra.exe` and the APK. It
@@ -402,6 +456,48 @@ print(counter())  # 1
 print(counter())  # 2
 ```
 
+### Classes and objects
+
+```python
+class Animal:
+    fn init(name):
+        self.name = name
+
+    fn speak():
+        return self.name + " makes a sound"
+
+class Dog(Animal):
+    fn speak():
+        return self.name + " barks"
+
+let d = new Dog("Rex")
+print(d.speak())   # Rex barks
+print(d.name)      # Rex
+```
+
+`new` creates an instance, `init` is the constructor, and `self` is returned
+automatically. Methods are looked up on the class and bound to the instance.
+
+### Exceptions
+
+```python
+try:
+    throw "boom"
+catch err:
+    print("caught:", err)
+finally:
+    print("done")
+
+try:
+    let x = 1 / 0
+catch err:
+    print("runtime error:", err)
+```
+
+`try / catch / finally`, `throw`, and runtime errors (division by zero, a missing
+map key, an unknown variable) unwind through the same mechanism. `finally` runs on
+normal exit, `catch`, `return`, `break` and `continue`.
+
 ### Conditions and loops
 
 ```python
@@ -541,7 +637,8 @@ Key names: `a`–`z`, `0`–`9`, `space`, `enter`, `escape` / `esc`, `left`, `ri
 - `examples/3d.isk` — 3D: cube, sphere, cylinder, camera.
 - `examples/music.isk` — music and sound.
 - `examples/plugin_demo.isk` — C++ plugin.
-- `examples/cpp_std.isk` — the `cpp.*` set (37 functions).
+- `examples/cpp_std.isk` — the `cpp.*` set (93 functions).
+- `examples/cpp_algo.isk` — `algo.*` algorithms (27 functions).
 - `examples/cpp_embed.cpp` — embedding Iskra in C++ (`iskra.hpp`).
 - `examples/mathdemo.isk`, `examples/geometry.isk` — custom modules.
 - `examples/use_module.isk` — importing your own modules.
@@ -550,6 +647,9 @@ Key names: `a`–`z`, `0`–`9`, `space`, `enter`, `escape` / `esc`, `left`, `ri
 - `tests/stdmodules.isk` — standard modules test.
 - `tests/newmodules.isk` — new modules test (codecs, crypto, datetime, stats, matrix, csv, ini, bigint, uuid, svg, table).
 - `tests/basics.isk` — language test suite.
+- `tests/classes.isk` — classes, inheritance, `new`, methods.
+- `tests/exceptions.isk` — `try / catch / finally / throw`.
+- `tests/cpp_std.isk`, `tests/cpp_algo.isk` — C++ plugins.
 
 ## Architecture
 

@@ -24,6 +24,9 @@ typedef struct ObjNative ObjNative;
 typedef struct ObjUpvalue ObjUpvalue;
 typedef struct ObjIterator ObjIterator;
 typedef struct ObjRange ObjRange;
+typedef struct ObjClass ObjClass;
+typedef struct ObjInstance ObjInstance;
+typedef struct ObjBoundMethod ObjBoundMethod;
 
 typedef enum { VAL_NIL, VAL_BOOL, VAL_INT, VAL_FLOAT, VAL_OBJ } ValueType;
 
@@ -77,7 +80,8 @@ typedef struct Chunk {
 
 typedef enum {
     OBJ_STRING, OBJ_LIST, OBJ_MAP, OBJ_FUNCTION, OBJ_CLOSURE,
-    OBJ_NATIVE, OBJ_UPVALUE, OBJ_ITERATOR, OBJ_RANGE
+    OBJ_NATIVE, OBJ_UPVALUE, OBJ_ITERATOR, OBJ_RANGE,
+    OBJ_CLASS, OBJ_INSTANCE, OBJ_BOUND_METHOD
 } ObjType;
 
 struct Obj {
@@ -170,6 +174,25 @@ struct ObjRange {
     int64_t step;
 };
 
+struct ObjClass {
+    Obj obj;
+    ObjString* name;
+    ObjClass* base;
+    ObjMap* methods;
+};
+
+struct ObjInstance {
+    Obj obj;
+    ObjClass* klass;
+    ObjMap* fields;
+};
+
+struct ObjBoundMethod {
+    Obj obj;
+    Value receiver;
+    ObjClosure* method;
+};
+
 typedef struct CallFrame {
     ObjClosure* closure;
     int ip;
@@ -183,6 +206,14 @@ typedef struct GlobalCache {
 } GlobalCache;
 
 #define ISK_GLOBAL_CACHE_SIZE 512
+
+#define ISK_MAX_TRY 256
+
+typedef struct TryFrame {
+    int frame_index;
+    int stack_top;
+    int handler_ip;
+} TryFrame;
 
 struct VM {
     Value stack[ISK_STACK_MAX];
@@ -202,6 +233,8 @@ struct VM {
     bool has_error;
     char error[1024];
     bool gfx_active;
+    TryFrame try_frames[ISK_MAX_TRY];
+    int try_count;
 };
 
 typedef struct StringBuilder {
@@ -235,6 +268,11 @@ bool isk_iterator_next(VM* vm, ObjIterator* it, Value* out);
 ObjNative* isk_native_new(VM* vm, const char* name, NativeFn fn, int arity);
 ObjFunction* isk_function_new(VM* vm, ObjString* name);
 ObjClosure* isk_closure_new(VM* vm, ObjFunction* function);
+ObjClass* isk_class_new(VM* vm, ObjString* name, ObjClass* base);
+ObjInstance* isk_instance_new(VM* vm, ObjClass* klass);
+ObjBoundMethod* isk_bound_method_new(VM* vm, Value receiver, ObjClosure* method);
+ObjClosure* isk_class_find_method(ObjClass* klass, ObjString* name);
+ObjClosure* isk_class_find_method_cstr(ObjClass* klass, const char* name, int len);
 
 /* value helpers */
 bool isk_is_truthy(Value value);

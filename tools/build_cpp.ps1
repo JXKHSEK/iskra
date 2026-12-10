@@ -55,4 +55,9 @@ Write-Host "==> Building cpp_std.dll"
     plugins\cpp_std.cpp -o (Join-Path $Root "plugins\cpp_std.dll")
 if ($LASTEXITCODE -ne 0) { throw "cpp_std.dll build failed" }
 
-Write-Host "Built: dist\iskra_core.dll, dist\cpp_embed.exe, plugins\cpp_std.dll"
+Write-Host "==> Building cpp_algo.dll"
+& $Gxx -std=c++17 -O2 -shared -static-libgcc -static-libstdc++ -Isrc `
+    plugins\cpp_algo.cpp -o (Join-Path $Root "plugins\cpp_algo.dll")
+if ($LASTEXITCODE -ne 0) { throw "cpp_algo.dll build failed" }
+
+Write-Host "Built: dist\iskra_core.dll, dist\cpp_embed.exe, plugins\cpp_std.dll, plugins\cpp_algo.dll"

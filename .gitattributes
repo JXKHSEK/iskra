@@ -2,6 +2,21 @@
 vendor/** linguist-vendored
 tools/lua/src/** linguist-vendored
 
+# Explicit language detection so the repo bar shows the real stack
+*.kt linguist-detectable=true
+*.kt linguist-language=Kotlin
+*.kts linguist-detectable=true
+*.kts linguist-language=Kotlin
+*.java linguist-detectable=true
+*.cpp linguist-detectable=true
+*.hpp linguist-detectable=true
+*.c linguist-detectable=true
+*.h linguist-detectable=true
+bindings/** linguist-detectable=true
+plugins/** linguist-detectable=true
+src/iskra.hpp linguist-language=C++
+src/iskra_plugin.hpp linguist-language=C++
+
 # Binary assets
 *.a binary
 *.dll binary

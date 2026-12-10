@@ -1,0 +1,42 @@
+fn risky(n):
+    if n < 0:
+        throw "negative value: " + str(n)
+    return n
+
+try:
+    print(risky(7))
+    print(risky(-1))
+catch message:
+    print("caught:", message)
+
+try:
+    print(1 / 0)
+catch err:
+    print("math error:", err)
+
+try:
+    throw {"code": 42, "text": "boom"}
+catch e:
+    print("map exception:", e["code"], e["text"])
+
+let order = []
+try:
+    push(order, "try")
+    throw "x"
+catch e:
+    push(order, "catch")
+finally:
+    push(order, "finally")
+print(order)
+
+fn cleanup():
+    let log = []
+    try:
+        push(log, "body")
+        return log
+    finally:
+        push(log, "finally")
+
+let result = cleanup()
+print(result)
+print("exceptions ok")

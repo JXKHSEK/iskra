@@ -15,10 +15,17 @@ typedef struct {
     bool is_local;
 } UpvalueDesc;
 
+typedef struct FinallyCtx {
+    int slot;
+    struct FinallyCtx* enclosing;
+} FinallyCtx;
+
 typedef struct LoopCtx {
     int start;
     int continue_target;
     int scope_depth;
+    int try_depth;
+    FinallyCtx* finally_mark;
     bool is_for;
     int* breaks;
     int break_count;
@@ -38,6 +45,8 @@ typedef struct Compiler {
     int upvalue_count;
     bool is_script;
     LoopCtx* loop;
+    int try_depth;
+    FinallyCtx* finally_stack;
     bool* failed;
 } Compiler;
 
@@ -254,9 +263,30 @@ static void emit_pop_locals_at_or_above(Compiler* c, int depth, int line) {
     }
 }
 
+static void emit_try_unwind(Compiler* c, int depth, int line) {
+    for (int i = depth; i < c->try_depth; i++) emit(c, OP_TRY_END, 0, 0, line);
+}
+
+/* Call every finally closure that is being left, innermost first. */
+static void emit_finally_calls(Compiler* c, FinallyCtx* stop, int line) {
+    for (FinallyCtx* fin = c->finally_stack; fin && fin != stop; fin = fin->enclosing) {
+        emit(c, OP_GET_LOCAL, fin->slot, 0, line);
+        emit(c, OP_CALL, 0, 0, line);
+        emit(c, OP_POP, 0, 0, line);
+    }
+}
+
+static void emit_call_finally(Compiler* c, int slot, int line) {
+    emit(c, OP_GET_LOCAL, slot, 0, line);
+    emit(c, OP_CALL, 0, 0, line);
+    emit(c, OP_POP, 0, 0, line);
+}
+
 static void compile_break(Compiler* c, int line) {
     if (!c->loop) { compile_error(c, line, "'break' outside of a loop"); return; }
     LoopCtx* loop = c->loop;
+    emit_try_unwind(c, loop->try_depth, line);
+    emit_finally_calls(c, loop->finally_mark, line);
     if (loop->is_for) {
         emit_pop_locals_at_or_above(c, loop->scope_depth, line);
         emit(c, OP_POP, 0, 0, line);
@@ -269,6 +299,8 @@ static void compile_break(Compiler* c, int line) {
 static void compile_continue(Compiler* c, int line) {
     if (!c->loop) { compile_error(c, line, "'continue' outside of a loop"); return; }
     LoopCtx* loop = c->loop;
+    emit_try_unwind(c, loop->try_depth, line);
+    emit_finally_calls(c, loop->finally_mark, line);
     emit_pop_locals_above(c, loop->scope_depth, line);
     if (loop->is_for) {
         add_jump(&loop->continues, &loop->continue_count, emit_jump(c, OP_JUMP, line));
@@ -287,6 +319,8 @@ static void compile_while(Compiler* c, Node* node) {
     memset(&loop, 0, sizeof(loop));
     loop.start = start;
     loop.scope_depth = c->scope_depth;
+    loop.try_depth = c->try_depth;
+    loop.finally_mark = c->finally_stack;
     loop.is_for = false;
     loop.enclosing = c->loop;
     c->loop = &loop;
@@ -317,6 +351,8 @@ static void compile_for(Compiler* c, Node* node) {
     memset(&loop, 0, sizeof(loop));
     loop.start = start;
     loop.scope_depth = c->scope_depth;
+    loop.try_depth = c->try_depth;
+    loop.finally_mark = c->finally_stack;
     loop.is_for = true;
     loop.enclosing = c->loop;
     c->loop = &loop;
@@ -351,6 +387,99 @@ static void compile_if(Compiler* c, Node* node) {
     emit(c, OP_POP, 0, 0, node->line);
     if (node->as.ifelse.else_branch) compile_stmt(c, node->as.ifelse.else_branch);
     patch_jump(c, end_jump);
+}
+
+static void compile_class(Compiler* c, Node* node) {
+    ObjString* name = node->as.klass.name;
+    bool global = c->is_script && c->scope_depth == 0;
+    int slot = -1;
+    if (!global) {
+        emit(c, OP_NIL, 0, 0, node->line);
+        slot = declare_local(c, name, node->line);
+    }
+    if (node->as.klass.base) emit_get_var(c, node->as.klass.base, node->line);
+    else emit(c, OP_NIL, 0, 0, node->line);
+    emit(c, OP_CLASS, identifier_constant(c, name, node->line), 0, node->line);
+    for (int i = 0; i < node->as.klass.count; i++) {
+        Node* method = node->as.klass.methods[i];
+        ObjFunction* function = compile_function(c, method->as.fn.name,
+                                                  method->as.fn.arity,
+                                                  method->as.fn.body,
+                                                  method->as.fn.params);
+        emit(c, OP_CLOSURE, add_constant(c, ISK_OBJ(function), method->line), 0, method->line);
+        emit(c, OP_METHOD, identifier_constant(c, method->as.fn.name, method->line), 0, method->line);
+    }
+    if (global) {
+        emit(c, OP_DEFINE_GLOBAL, identifier_constant(c, name, node->line), 0, node->line);
+    } else {
+        emit(c, OP_SET_LOCAL, slot, 0, node->line);
+        emit(c, OP_POP, 0, 0, node->line);
+    }
+}
+
+static void compile_try(Compiler* c, Node* node) {
+    Node* body = node->as.trycatch.body;
+    Node* catch_body = node->as.trycatch.catch_body;
+    Node* finally_body = node->as.trycatch.finally_body;
+    int line = node->line;
+    bool has_finally = finally_body != NULL;
+
+    begin_scope(c);
+
+    FinallyCtx fin;
+    fin.slot = -1;
+    fin.enclosing = c->finally_stack;
+    if (has_finally) {
+        /* Compile `finally` once as a zero-argument closure, then call it from
+           every exit path: normal fallthrough, catch, return, break and continue. */
+        emit(c, OP_NIL, 0, 0, line);
+        fin.slot = declare_local(c, NULL, line);
+        c->finally_stack = &fin;
+        ObjFunction* function = compile_function(c, NULL, 0, finally_body, NULL);
+        emit(c, OP_CLOSURE, add_constant(c, ISK_OBJ(function), line), 0, line);
+        emit(c, OP_SET_LOCAL, fin.slot, 0, line);
+        emit(c, OP_POP, 0, 0, line);
+    }
+
+    int try_begin = emit(c, OP_TRY_BEGIN, 0, 0, line);
+    c->try_depth++;
+    compile_stmt(c, body);
+    c->try_depth--;
+    emit(c, OP_TRY_END, 0, 0, line);
+
+    if (has_finally) emit_call_finally(c, fin.slot, line);
+    int skip_catch = emit_jump(c, OP_JUMP, line);
+
+    int handler_ip = current_chunk(c)->count;
+    current_chunk(c)->code[try_begin].a = handler_ip - (try_begin + 1);
+
+    if (catch_body) {
+        begin_scope(c);
+        if (node->as.trycatch.catch_name) declare_local(c, node->as.trycatch.catch_name, line);
+        else emit(c, OP_POP, 0, 0, line);
+        compile_stmt(c, catch_body);
+        end_scope(c, line);
+        if (has_finally) emit_call_finally(c, fin.slot, line);
+    } else {
+        /* No catch: run finally, then rethrow the original exception. */
+        ObjString* hidden = isk_string_new(c->vm, "__exception", 11);
+        begin_scope(c);
+        declare_local(c, hidden, line);
+        if (has_finally) emit_call_finally(c, fin.slot, line);
+        emit_get_var(c, hidden, line);
+        emit(c, OP_THROW, 0, 0, line);
+        end_scope(c, line);
+    }
+    patch_jump(c, skip_catch);
+
+    c->finally_stack = fin.enclosing;
+    end_scope(c, line);
+}
+
+static void compile_throw(Compiler* c, Node* node) {
+    if (node->as.throw_stmt.value) compile_expr(c, node->as.throw_stmt.value);
+    else emit(c, OP_NIL, 0, 0, node->line);
+    emit(c, OP_THROW, 0, 0, node->line);
 }
 
 static void compile_assignment(Compiler* c, Node* node) {
@@ -494,6 +623,12 @@ static void compile_expr(Compiler* c, Node* node) {
             }
             emit(c, OP_BUILD_MAP, node->as.map.count, 0, node->line);
             break;
+        case N_NEW:
+            compile_expr(c, node->as.newexpr.callee);
+            for (int i = 0; i < node->as.newexpr.argc; i++)
+                compile_expr(c, node->as.newexpr.args[i]);
+            emit(c, OP_NEW, node->as.newexpr.argc, 0, node->line);
+            break;
         case N_ASSIGN: compile_assignment(c, node); break;
         default:
             compile_error(c, node->line, "expression is not supported here");
@@ -509,12 +644,17 @@ static void compile_stmt(Compiler* c, Node* node) {
             emit_define_var(c, node->as.let.name, node->line);
             break;
         case N_FN: compile_fn_decl(c, node); break;
+        case N_CLASS: compile_class(c, node); break;
+        case N_TRY: compile_try(c, node); break;
+        case N_THROW: compile_throw(c, node); break;
         case N_IF: compile_if(c, node); break;
         case N_WHILE: compile_while(c, node); break;
         case N_FOR: compile_for(c, node); break;
         case N_RETURN:
             if (node->as.ret.value) compile_expr(c, node->as.ret.value);
             else emit(c, OP_NIL, 0, 0, node->line);
+            emit_try_unwind(c, 0, node->line);
+            emit_finally_calls(c, NULL, node->line);
             emit(c, OP_RETURN, 0, 0, node->line);
             break;
         case N_BREAK: compile_break(c, node->line); break;
@@ -563,7 +703,11 @@ static ObjFunction* compile_function(Compiler* enclosing, ObjString* name,
         compile_stmt(&c, body);
     }
     int line = body ? body->line : 0;
-    emit(&c, OP_NIL, 0, 0, line);
+    if (name && name->length == 4 && memcmp(name->chars, "init", 4) == 0 && arity >= 1) {
+        emit(&c, OP_GET_LOCAL, 1, 0, line);
+    } else {
+        emit(&c, OP_NIL, 0, 0, line);
+    }
     emit(&c, OP_RETURN, 0, 0, line);
     function->upvalue_count = c.upvalue_count;
     for (int i = 0; i < c.upvalue_count; i++) {

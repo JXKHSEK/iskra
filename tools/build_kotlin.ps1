@@ -39,19 +39,25 @@ $OutDir = Join-Path $Root "build\kotlin"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $Jar = Join-Path $OutDir "iskra-kotlin-demo.jar"
 
-$Sources = @(
-    (Join-Path $Root "bindings\kotlin\src\org\iskra\IskraNative.kt"),
-    (Join-Path $Root "bindings\kotlin\src\org\iskra\Iskra.kt"),
-    (Join-Path $Root "bindings\kotlin\demo\Demo.kt")
-)
+$Sources = @()
+$Sources += Get-ChildItem (Join-Path $Root "bindings\kotlin\src") -Recurse -Filter *.kt |
+    Sort-Object FullName | ForEach-Object { $_.FullName }
+$Sources += Get-ChildItem (Join-Path $Root "bindings\kotlin\demo") -Filter *.kt |
+    Sort-Object FullName | ForEach-Object { $_.FullName }
 
 Write-Host "==> Compiling Kotlin (kotlinc: $Kotlinc)"
 & $Kotlinc -include-runtime -d $Jar @Sources
 if ($LASTEXITCODE -ne 0) { throw "kotlinc failed" }
 
+$Java = Join-Path $Jdk "bin\java.exe"
+$LibPath = Join-Path $Root "dist"
+
+Write-Host "==> Running Kotlin binding tests"
+& $Java --enable-native-access=ALL-UNNAMED "-Djava.library.path=$LibPath" -cp $Jar IskraTestKt
+if ($LASTEXITCODE -ne 0) { throw "Kotlin tests failed" }
+
 Write-Host "==> Running Kotlin demo"
-& (Join-Path $Jdk "bin\java.exe") --enable-native-access=ALL-UNNAMED `
-    "-Djava.library.path=$(Join-Path $Root 'dist')" -cp $Jar DemoKt
+& $Java --enable-native-access=ALL-UNNAMED "-Djava.library.path=$LibPath" -cp $Jar DemoKt
 if ($LASTEXITCODE -ne 0) { throw "Kotlin demo failed" }
 
 Write-Host "Kotlin bindings OK: $Jar"

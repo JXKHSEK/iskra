@@ -116,6 +116,25 @@ static void close_upvalues(VM* vm, Value* last) {
     }
 }
 
+static bool vm_throw(VM* vm, Value exception) {
+    if (vm->try_count == 0) {
+        ObjString* text = isk_value_to_string(vm, exception);
+        isk_vm_runtime_error(vm, "uncaught exception: %s", text->chars);
+        return false;
+    }
+    TryFrame target = vm->try_frames[--vm->try_count];
+    while (vm->try_count > 0 &&
+           vm->try_frames[vm->try_count - 1].frame_index > target.frame_index)
+        vm->try_count--;
+    Value* restore = vm->stack + target.stack_top;
+    close_upvalues(vm, restore);
+    vm->frame_count = target.frame_index + 1;
+    vm->stack_top = restore;
+    isk_vm_push(vm, exception);
+    vm->frames[target.frame_index].ip = target.handler_ip;
+    return true;
+}
+
 static inline bool fast_truthy(Value value) {
     if (value.type == VAL_BOOL) return value.as.boolean;
     if (value.type == VAL_INT) return value.as.integer != 0;
@@ -397,6 +416,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
     vm->has_error = false;
     vm->error[0] = '\0';
     vm->open_upvalues = NULL;
+    vm->try_count = 0;
     vm->gc_enabled = false;
     ObjClosure* closure = isk_closure_new(vm, script);
     isk_vm_push(vm, ISK_OBJ(closure));
@@ -404,11 +424,11 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
     frame->closure = closure;
     frame->ip = 0;
     frame->slots = vm->stack;
+    Instruction* code = closure->function->chunk.code;
     vm->gc_enabled = true;
 
     for (;;) {
-        frame = &vm->frames[vm->frame_count - 1];
-        Instruction instr = frame->closure->function->chunk.code[frame->ip++];
+        Instruction instr = code[frame->ip++];
         switch ((OpCode)instr.op) {
             case OP_CONST:
                 isk_vm_push(vm, frame->closure->function->chunk.constants[instr.a]);
@@ -507,6 +527,36 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     if (i < 0) i += s->length;
                     if (i < 0 || i >= s->length) { isk_vm_runtime_error(vm, "string index out of range"); break; }
                     result = ISK_OBJ(isk_string_new(vm, &s->chars[i], 1));
+                } else if (object.type == VAL_OBJ && ISK_AS_OBJ(object)->type == OBJ_INSTANCE) {
+                    ObjInstance* inst = (ObjInstance*)ISK_AS_OBJ(object);
+                    if (isk_map_get(inst->fields, index, &result)) {
+                        /* field hit */
+                    } else if (index.type == VAL_OBJ && ISK_AS_OBJ(index)->type == OBJ_STRING) {
+                        ObjClosure* method = isk_class_find_method(inst->klass, ISK_AS_STRING(index));
+                        if (!method) {
+                            isk_vm_runtime_error(vm, "instance of '%s' has no attribute '%s'",
+                                inst->klass->name ? inst->klass->name->chars : "?",
+                                ISK_AS_STRING(index)->chars);
+                            break;
+                        }
+                        result = ISK_OBJ(isk_bound_method_new(vm, object, method));
+                    } else {
+                        isk_vm_runtime_error(vm, "instance field name must be a string");
+                        break;
+                    }
+                } else if (object.type == VAL_OBJ && ISK_AS_OBJ(object)->type == OBJ_CLASS) {
+                    if (index.type == VAL_OBJ && ISK_AS_OBJ(index)->type == OBJ_STRING) {
+                        ObjClosure* method = isk_class_find_method((ObjClass*)ISK_AS_OBJ(object),
+                                                                   ISK_AS_STRING(index));
+                        if (!method) {
+                            isk_vm_runtime_error(vm, "class has no method '%s'", ISK_AS_STRING(index)->chars);
+                            break;
+                        }
+                        result = ISK_OBJ(method);
+                    } else {
+                        isk_vm_runtime_error(vm, "class method name must be a string");
+                        break;
+                    }
                 } else if (object.type == VAL_OBJ && ISK_AS_OBJ(object)->type == OBJ_RANGE) {
                     int64_t i;
                     if (!as_index(index, &i)) { isk_vm_runtime_error(vm, "range index must be an integer"); break; }
@@ -541,6 +591,16 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     if (i < 0) i += list->count;
                     if (i < 0 || i >= list->count) { isk_vm_runtime_error(vm, "list index out of range"); break; }
                     list->items[i] = value;
+                } else if (object.type == VAL_OBJ && ISK_AS_OBJ(object)->type == OBJ_INSTANCE) {
+                    ObjInstance* inst = (ObjInstance*)ISK_AS_OBJ(object);
+                    if (!(index.type == VAL_OBJ && ISK_AS_OBJ(index)->type == OBJ_STRING)) {
+                        isk_vm_runtime_error(vm, "instance field name must be a string");
+                        break;
+                    }
+                    if (!isk_map_set(vm, inst->fields, index, value)) {
+                        isk_vm_runtime_error(vm, "invalid field name");
+                        break;
+                    }
                 } else {
                     isk_vm_runtime_error(vm, "%s does not support item assignment", isk_type_name(object));
                     break;
@@ -698,6 +758,8 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     new_frame->closure = cl;
                     new_frame->ip = 0;
                     new_frame->slots = vm->stack_top - argc - 1;
+                    frame = new_frame;
+                    code = cl->function->chunk.code;
                 } else if (callee.type == VAL_OBJ && ISK_AS_OBJ(callee)->type == OBJ_NATIVE) {
                     ObjNative* native = ISK_AS_NATIVE(callee);
                     if (native->arity >= 0 && argc != native->arity) {
@@ -712,6 +774,30 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     }
                     vm->stack_top -= argc + 1;
                     isk_vm_push(vm, result);
+                } else if (callee.type == VAL_OBJ && ISK_AS_OBJ(callee)->type == OBJ_BOUND_METHOD) {
+                    ObjBoundMethod* bound = (ObjBoundMethod*)ISK_AS_OBJ(callee);
+                    ObjClosure* cl = bound->method;
+                    if (argc + 1 != cl->function->arity) {
+                        isk_vm_runtime_error(vm, "method '%s' expects %d arguments, got %d",
+                            cl->function->name ? cl->function->name->chars : "?",
+                            cl->function->arity - 1, argc);
+                        break;
+                    }
+                    if (vm->frame_count >= ISK_MAX_FRAMES) {
+                        isk_vm_runtime_error(vm, "call stack overflow");
+                        break;
+                    }
+                    Value* base = vm->stack_top - argc - 1;
+                    memmove(base + 2, base + 1, sizeof(Value) * (size_t)argc);
+                    base[0] = ISK_OBJ(cl);
+                    base[1] = bound->receiver;
+                    vm->stack_top++;
+                    CallFrame* new_frame = &vm->frames[vm->frame_count++];
+                    new_frame->closure = cl;
+                    new_frame->ip = 0;
+                    new_frame->slots = base;
+                    frame = new_frame;
+                    code = cl->function->chunk.code;
                 } else {
                     isk_vm_runtime_error(vm, "%s is not callable", isk_type_name(callee));
                     break;
@@ -744,6 +830,8 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 }
                 vm->stack_top = return_slots;
                 isk_vm_push(vm, result);
+                frame = &vm->frames[vm->frame_count - 1];
+                code = frame->closure->function->chunk.code;
                 break;
             }
             case OP_BUILD_LIST: {
@@ -819,6 +907,98 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 close_upvalues(vm, vm->stack_top - 1);
                 vm->stack_top--;
                 break;
+            case OP_CLASS: {
+                ObjString* name = ISK_AS_STRING(frame->closure->function->chunk.constants[instr.a]);
+                Value base_value = isk_vm_peek(vm, 0);
+                ObjClass* base = NULL;
+                if (base_value.type == VAL_OBJ && ISK_AS_OBJ(base_value)->type == OBJ_CLASS) {
+                    base = (ObjClass*)ISK_AS_OBJ(base_value);
+                } else if (!ISK_IS_NIL(base_value)) {
+                    isk_vm_runtime_error(vm, "base class must be a class");
+                    break;
+                }
+                ObjClass* klass = isk_class_new(vm, name, base);
+                vm->stack_top[-1] = ISK_OBJ(klass);
+                break;
+            }
+            case OP_METHOD: {
+                ObjString* name = ISK_AS_STRING(frame->closure->function->chunk.constants[instr.a]);
+                Value method = isk_vm_peek(vm, 0);
+                Value class_value = isk_vm_peek(vm, 1);
+                if (!(class_value.type == VAL_OBJ && ISK_AS_OBJ(class_value)->type == OBJ_CLASS)) {
+                    isk_vm_runtime_error(vm, "cannot define a method outside a class");
+                    break;
+                }
+                if (!isk_map_set(vm, ((ObjClass*)ISK_AS_OBJ(class_value))->methods, ISK_OBJ(name), method)) {
+                    isk_vm_runtime_error(vm, "invalid method name");
+                    break;
+                }
+                vm->stack_top--;
+                break;
+            }
+            case OP_NEW: {
+                int argc = instr.a;
+                Value class_value = vm->stack_top[-argc - 1];
+                if (!(class_value.type == VAL_OBJ && ISK_AS_OBJ(class_value)->type == OBJ_CLASS)) {
+                    isk_vm_runtime_error(vm, "can only instantiate classes");
+                    break;
+                }
+                ObjClass* klass = (ObjClass*)ISK_AS_OBJ(class_value);
+                ObjInstance* instance = isk_instance_new(vm, klass);
+                ObjClosure* init = isk_class_find_method_cstr(klass, "init", 4);
+                if (!init) {
+                    if (argc != 0) {
+                        isk_vm_runtime_error(vm, "class '%s' takes no constructor arguments",
+                            klass->name ? klass->name->chars : "?");
+                        break;
+                    }
+                    vm->stack_top[-1] = ISK_OBJ(instance);
+                    break;
+                }
+                if (init->function->arity != argc + 1) {
+                    isk_vm_runtime_error(vm, "constructor of '%s' expects %d arguments, got %d",
+                        klass->name ? klass->name->chars : "?", init->function->arity - 1, argc);
+                    break;
+                }
+                if (vm->frame_count >= ISK_MAX_FRAMES) {
+                    isk_vm_runtime_error(vm, "call stack overflow");
+                    break;
+                }
+                Value* base = vm->stack_top - argc - 1;
+                memmove(base + 2, base + 1, sizeof(Value) * (size_t)argc);
+                base[0] = ISK_OBJ(init);
+                base[1] = ISK_OBJ(instance);
+                vm->stack_top++;
+                CallFrame* new_frame = &vm->frames[vm->frame_count++];
+                new_frame->closure = init;
+                new_frame->ip = 0;
+                new_frame->slots = base;
+                frame = new_frame;
+                code = init->function->chunk.code;
+                break;
+            }
+            case OP_TRY_BEGIN: {
+                if (vm->try_count >= ISK_MAX_TRY) {
+                    isk_vm_runtime_error(vm, "too many nested try blocks");
+                    break;
+                }
+                TryFrame* tf = &vm->try_frames[vm->try_count++];
+                tf->frame_index = vm->frame_count - 1;
+                tf->stack_top = (int)(vm->stack_top - vm->stack);
+                tf->handler_ip = frame->ip + instr.a;
+                break;
+            }
+            case OP_TRY_END:
+                if (vm->try_count > 0) vm->try_count--;
+                break;
+            case OP_THROW: {
+                Value exception = isk_vm_pop(vm);
+                if (vm_throw(vm, exception)) {
+                    frame = &vm->frames[vm->frame_count - 1];
+                    code = frame->closure->function->chunk.code;
+                }
+                break;
+            }
             case OP_TO_STR: {
                 Value value = isk_vm_peek(vm, 0);
                 vm->stack_top[-1] = ISK_OBJ(isk_value_to_string(vm, value));
@@ -826,6 +1006,21 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
             }
         }
         if (vm->has_error) {
+            if (vm->try_count > 0) {
+                char message[1024];
+                memcpy(message, vm->error, sizeof(message));
+                message[sizeof(message) - 1] = '\0';
+                vm->has_error = false;
+                vm->error[0] = '\0';
+                ObjString* text = isk_string_new(vm, message, (int)strlen(message));
+                if (!vm_throw(vm, ISK_OBJ(text))) {
+                    print_trace(vm);
+                    return false;
+                }
+                frame = &vm->frames[vm->frame_count - 1];
+                code = frame->closure->function->chunk.code;
+                continue;
+            }
             print_trace(vm);
             return false;
         }

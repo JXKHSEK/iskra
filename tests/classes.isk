@@ -1,0 +1,45 @@
+class Animal:
+    fn init(name):
+        self.name = name
+    fn speak():
+        return "..."
+    fn describe():
+        return f"{self.name} says {self.speak()}"
+
+class Dog(Animal):
+    fn speak():
+        return "Woof"
+
+class Cat(Animal):
+    fn speak():
+        return "Meow"
+
+let animals = [new Dog("Rex"), new Cat("Tom")]
+for a in animals:
+    print(a.describe())
+
+let d = new Dog("Buddy")
+print(d.name)
+d.name = "Max"
+print(d.describe())
+print(d)
+
+class Counter:
+    fn init():
+        self.value = 0
+    fn inc(step):
+        self.value += step
+        return self.value
+
+let c = new Counter()
+print(c.inc(5))
+print(c.inc(7))
+print(c.value)
+
+class Math:
+    fn double(x):
+        return x * 2
+
+let m = new Math()
+print(m.double(21))
+print(!false)

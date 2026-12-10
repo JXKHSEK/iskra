@@ -13,6 +13,8 @@
     <application
         android:name=".IskraApp"
         android:label="Iskra"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="true"
         android:extractNativeLibs="true"
         android:theme="@android:style/Theme.Material.NoActionBar"

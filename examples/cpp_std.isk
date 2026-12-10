@@ -44,3 +44,32 @@ print("starts/ends:", cpp.starts_with(text, "the"), cpp.ends_with(text, "dog"))
 print("replace:", cpp.replace(text, "fox", "cat"))
 print("pad:", cpp.pad_left("42", 6, "0"), cpp.pad_right("42", 6, "."))
 print("clamp/lerp:", cpp.clamp(150, 0, 100), cpp.lerp(10, 20, 0.5))
+
+# Extended strings.
+print("title:", cpp.title(text))
+print("slug:", cpp.slug("  Iskra: a small, fast language  "))
+print("truncate:", cpp.truncate(text, 20, "..."))
+print("levenshtein(iskra, spark):", cpp.levenshtein("iskra", "spark"))
+print("words:", cpp.words(text))
+
+# Extended numbers.
+print("sign(-9):", cpp.sign(-9), "prime factors of 360:", cpp.prime_factors(360))
+print("next prime after 97:", cpp.next_prime(97))
+print("round 3.14159:", cpp.round_to(3.14159, 2))
+print("hypot(3,4):", cpp.hypot(3, 4), "log2(8):", cpp.log2(8))
+
+# Extended collections.
+let seq = [5, 1, 4, 2, 3]
+print("take(3):", cpp.take(seq, 3), "drop(3):", cpp.drop(seq, 3))
+print("chunk(2):", cpp.chunk(seq, 2))
+print("zip:", cpp.zip([1, 2, 3], ["a", "b", "c"]))
+print("union:", cpp.union([1, 2], [2, 3]), "intersection:", cpp.intersection([1, 2, 3], [2, 3, 4]))
+print("flatten:", cpp.flatten([[1, 2], [3, [4, 5]]]))
+
+# Codecs and parsing.
+let secret = "Iskra spark"
+print("hex:", cpp.hex_encode(secret))
+print("base64:", cpp.base64_encode(secret))
+print("base64 round-trip:", cpp.base64_decode(cpp.base64_encode(secret)))
+print("crc32:", cpp.crc32("123456789"), "fnv1a:", cpp.fnv1a("Iskra"))
+print("parse_int:", cpp.parse_int("0xff", 0), "format_float:", cpp.format_float(2.71828, 3))

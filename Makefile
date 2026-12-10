@@ -11,11 +11,20 @@ IDE_LDFLAGS = -lcomdlg32 -lgdi32 -luser32 -lshell32 -s
 
 all: iskra.exe iskra_ide.exe
 
-iskra.exe: $(SRC)
-	$(CC) $(CFLAGS) $(SRC) $(RUSTFLAGS) $(LDFLAGS) -o $@
+build/iskra_icon.o: assets/iskra.rc assets/icon/iskra.ico
+	mkdir -p build
+	windres assets/iskra.rc -O coff -o $@
 
-iskra_ide.exe: $(IDE_SRC)
-	$(CC) $(IDE_CFLAGS) $(IDE_SRC) $(IDE_LDFLAGS) -o $@
+iskra.exe: $(SRC) build/iskra_icon.o
+	$(CC) $(CFLAGS) $(SRC) build/iskra_icon.o $(RUSTFLAGS) $(LDFLAGS) -o $@
+
+iskra_ide.exe: $(IDE_SRC) build/iskra_icon.o
+	$(CC) $(IDE_CFLAGS) $(IDE_SRC) build/iskra_icon.o $(IDE_LDFLAGS) -o $@
+
+IskraSetup.exe: setup.c build/iskra_icon.o
+	$(CC) -std=c11 -O2 -municode setup.c build/iskra_icon.o -o $@ -lole32 -loleaut32 -luuid -lshell32 -lgdi32 -luser32 -s
+
+installer: IskraSetup.exe
 
 test: iskra.exe
 	./iskra.exe tests/basics.isk
@@ -23,4 +32,4 @@ test: iskra.exe
 clean:
 	rm -f iskra.exe iskra_ide.exe src/*.o
 
-.PHONY: all test clean
+.PHONY: all test clean installer

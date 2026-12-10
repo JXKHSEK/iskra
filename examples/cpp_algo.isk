@@ -1,0 +1,33 @@
+# C++ algorithms plugin demo.
+# Build: g++ -std=c++17 -O2 -shared -static-libgcc -static-libstdc++ -Isrc plugins/cpp_algo.cpp -o plugins/cpp_algo.dll
+# Run:   iskra.exe examples/cpp_algo.isk
+
+let path = "plugins/cpp_algo.dll"
+if not file_exists(path):
+    path = "../plugins/cpp_algo.dll"
+if not file_exists(path):
+    print("plugin not built:", path)
+    exit(1)
+
+load_plugin(path)
+print(algo.version())
+
+# Shortest paths in a small road network.
+let roads = [[0, 1, 4], [0, 2, 1], [2, 1, 2], [1, 3, 1], [2, 3, 5]]
+print("distances from 0:", algo.dijkstra(4, roads, 0))
+
+# Dynamic programming: edit-like subsequences and knapsack.
+print("LCS iskra/spark:", algo.lcs("iskra", "spark"))
+print("knapsack value:", algo.knapsack([2, 3, 4, 5], [3, 4, 5, 6], 5))
+print("coin change 27:", algo.coin_change([1, 5, 6, 9], 27))
+
+# Matrices.
+let a = [[1, 2, 3], [4, 5, 6]]
+let b = [[7, 8], [9, 10], [11, 12]]
+print("a * b:", algo.matrix_mul(a, b))
+print("transpose:", algo.matrix_transpose(a))
+
+# Combinatorics.
+print("hanoi(3):", algo.hanoi(3, "A", "C", "B"))
+print("4 queens:", algo.n_queens(4))
+print("C(10, 3):", algo.combinations(10, 3))

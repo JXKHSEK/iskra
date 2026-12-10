@@ -71,6 +71,8 @@ static TokenType keyword_type(const char* start, int length) {
     struct { const char* word; TokenType type; } keywords[] = {
         {"let", TOK_LET}, {"fn", TOK_FN}, {"if", TOK_IF}, {"elif", TOK_ELIF},
         {"else", TOK_ELSE}, {"while", TOK_WHILE}, {"for", TOK_FOR}, {"in", TOK_IN},
+        {"class", TOK_CLASS}, {"try", TOK_TRY}, {"catch", TOK_CATCH},
+        {"finally", TOK_FINALLY}, {"throw", TOK_THROW}, {"new", TOK_NEW},
         {"return", TOK_RETURN}, {"break", TOK_BREAK}, {"continue", TOK_CONTINUE},
         {"true", TOK_TRUE}, {"false", TOK_FALSE}, {"nil", TOK_NIL},
         {"and", TOK_AND}, {"or", TOK_OR}, {"not", TOK_NOT}, {"pass", TOK_PASS},
@@ -384,7 +386,7 @@ bool isk_tokenize(VM* vm, const char* source, TokenArray* out) {
                 else if (peek(&lx) == ' ') indent++;
                 advance(&lx);
             }
-            if (peek(&lx) == '#' || peek(&lx) == '\n' || at_end(&lx)) {
+            if ((peek(&lx) == '#' || peek(&lx) == '\n' || at_end(&lx)) && !lx.line_has_token) {
                 while (!at_end(&lx) && peek(&lx) != '\n') advance(&lx);
                 if (!at_end(&lx)) { advance(&lx); lx.line++; }
                 continue;
@@ -445,6 +447,12 @@ const char* isk_token_name(TokenType type) {
         case TOK_FSTRING: return "f-string";
         case TOK_LET: return "let";
         case TOK_FN: return "fn";
+        case TOK_CLASS: return "class";
+        case TOK_TRY: return "try";
+        case TOK_CATCH: return "catch";
+        case TOK_FINALLY: return "finally";
+        case TOK_THROW: return "throw";
+        case TOK_NEW: return "new";
         case TOK_IF: return "if";
         case TOK_ELIF: return "elif";
         case TOK_ELSE: return "else";

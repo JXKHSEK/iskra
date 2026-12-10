@@ -8,7 +8,8 @@ typedef enum {
     N_NIL, N_BOOL, N_INT, N_FLOAT, N_STRING, N_FSTRING, N_VAR,
     N_BINARY, N_UNARY, N_CALL, N_INDEX, N_ATTR, N_LIST, N_MAP,
     N_ASSIGN, N_LET, N_IF, N_WHILE, N_FOR, N_FN, N_RETURN,
-    N_BREAK, N_CONTINUE, N_BLOCK, N_EXPR, N_PASS, N_IMPORT
+    N_BREAK, N_CONTINUE, N_BLOCK, N_EXPR, N_PASS, N_IMPORT,
+    N_CLASS, N_TRY, N_THROW, N_NEW
 } NodeType;
 
 typedef struct Node Node;
@@ -32,6 +33,10 @@ struct Node {
         struct { Node* cond; Node* body; } whileloop;
         struct { ObjString* var; Node* iterable; Node* body; } forloop;
         struct { ObjString* name; ObjString** params; int arity; Node* body; } fn;
+        struct { ObjString* name; ObjString* base; Node** methods; int count; } klass;
+        struct { Node* body; ObjString* catch_name; Node* catch_body; Node* finally_body; } trycatch;
+        struct { Node* value; } throw_stmt;
+        struct { Node* callee; Node** args; int argc; } newexpr;
         struct { Node* value; } ret;
         struct { Node** stmts; int count; } block;
         struct { Node** stmts; int count; } import;

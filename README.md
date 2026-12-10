@@ -1,3 +1,5 @@
+<img src="assets/icon/iskra_icon_256.png" width="112" align="right" alt="Iskra icon">
+
 # Iskra (Искра)
 
 **Русский** | [English](README.en.md)
@@ -18,6 +20,8 @@ $ iskra examples\hello.isk
 - `let`, `fn`, `if / elif / else`, `while`, `for ... in`, `return`, `break`, `continue`, `pass`.
 - Динамические значения: `nil`, `bool`, `int` (64-бит), `float` (double), `string`, `list`, `map`, `range`, функции.
 - Замыкания и рекурсия.
+- Классы с наследованием, `new`, методы, `self`; исключения `try / catch / finally / throw`.
+- Многострочные списки и словари, `!` как логическое `not`.
 - Модули: `import mathx`, `import "lib/util.isk"`, `import modules.helper`.
 - 20 стандартных модулей: `strings`, `collections`, `path`, `random`, `mathx`, `json`, `set`, `algo`, `os`, `codecs`, `crypto`, `datetime`, `stats`, `matrix`, `csv`, `ini`, `bigint`, `uuid`, `svg`, `table`.
 - Криптография и кодеки на чистой Iskra: SHA-256, HMAC, PBKDF2, Base64, hex, URL, CRC32.
@@ -29,8 +33,8 @@ $ iskra examples\hello.isk
 - Встроенная графика raylib: окно, фигуры, текст, ввод, время, FPS, **2D и 3D**.
 - Музыка: `music.play`, `music.stop`, `music.volume`, `music.playing`.
 - C/C++/Rust-расширения через `load_plugin("plugin.dll")`; 31 функция Rust в `rust.*`.
-- C++: готовый набор `cpp.*` (37 функций) и встраивание интерпретатора через `iskra.hpp`.
-- Kotlin/JVM: JNI-биндинги в `bindings/kotlin` с автоматической конвертацией значений.
+- C++: готовый набор `cpp.*` (93 функции), алгоритмы `algo.*` (27 функций) и встраивание интерпретатора через `iskra.hpp`.
+- Kotlin/JVM: JNI-биндинги, typed-хелперы, `IskraResult`, DSL, обёртки коллекций и автотесты.
 - Встроенный Lua 5.4: `lua.run`, `lua.eval`, `lua.call`, `lua.get`, `lua.set`,
   `lua.do_file` — без доступа Lua к `io`, `os`, `package` и `debug`.
 - Лёгкая IDE `iskra_ide.exe`: подсветка синтаксиса, запуск, проверка, консоль.
@@ -42,7 +46,7 @@ $ iskra examples\hello.isk
 
 Iskra сознательно остаётся лёгкой:
 
-- `iskra.exe` — около **1.6 МБ** (интерпретатор + raylib + Lua, без внешних DLL).
+- `iskra.exe` — около **1.75 МБ** (интерпретатор + raylib + Lua, без внешних DLL).
 - Исходники без `vendor/` — меньше 1 МБ.
 - Android APK — только `arm64-v8a`, без Gradle-обвязки и без Rust std
   (`no_std`-компонент), около **0.55 МБ**.
@@ -176,13 +180,47 @@ print(cpp.primes(20))              # [2, 3, 5, 7, 11, 13, 17, 19]
 print(cpp.hex(255), cpp.bin(10))   # 0xff 0b1010
 ```
 
-37 функций: `upper`, `lower`, `trim`, `ltrim`, `rtrim`, `replace`, `split`,
-`join`, `starts_with`, `ends_with`, `contains`, `repeat`, `reverse`, `pad_left`,
-`pad_right`, `count`, `sort`, `unique`, `sum`, `product`, `min`, `max`, `mean`,
-`median`, `variance`, `stddev`, `clamp`, `lerp`, `gcd`, `lcm`, `is_prime`,
-`factorial`, `fibonacci`, `primes`, `hex`, `bin`, `version`.
+93 функции в шести группах:
+
+| Группа | Функции |
+| --- | --- |
+| Строки | `upper`, `lower`, `trim`, `ltrim`, `rtrim`, `capitalize`, `title`, `swap_case`, `replace`, `split`, `join`, `lines`, `words`, `repeat`, `reverse`, `pad_left`, `pad_right`, `center`, `strip_prefix`, `strip_suffix`, `truncate`, `chars`, `count`, `index_of`, `last_index_of`, `compare`, `levenshtein`, `slug` |
+| Символы | `is_digit`, `is_alpha`, `is_space`, `starts_with`, `ends_with`, `contains` |
+| Списки | `sort`, `unique`, `sum`, `product`, `min`, `max`, `mean`, `median`, `variance`, `stddev`, `percentile`, `gcd_list`, `slice`, `take`, `drop`, `flatten`, `chunk`, `zip`, `enumerate`, `index_of_item`, `compact`, `reverse_list`, `rotate`, `union`, `intersection`, `difference`, `range_list` |
+| Числа | `clamp`, `lerp`, `sign`, `is_even`, `is_odd`, `sum_digits`, `prime_factors`, `next_prime`, `round_to`, `gcd`, `lcm`, `is_prime`, `factorial`, `fibonacci`, `primes`, `deg`, `rad`, `hypot`, `log2`, `log10` |
+| Кодеки | `hex`, `bin`, `hex_encode`, `hex_decode`, `base64_encode`, `base64_decode`, `crc32`, `fnv1a`, `parse_int`, `parse_float`, `format_float` |
+| Прочее | `version` |
 
 Демо: `examples/cpp_std.isk`, тест: `tests/cpp_std.isk`. Подробности: `docs/CPP.md`.
+
+### C++: алгоритмы `algo.*`
+
+`plugins/cpp_algo.cpp` — 27 алгоритмов и структур данных: поиск, динамическое
+программирование, графы, матрицы и комбинаторика. Сборка:
+
+```bat
+g++ -std=c++17 -O2 -shared -static-libgcc -static-libstdc++ ^
+  -Isrc plugins\cpp_algo.cpp -o plugins\cpp_algo.dll
+```
+
+```python
+load_plugin("plugins/cpp_algo.dll")
+
+print(algo.binary_search([1, 3, 5, 7, 9], 7))      # 3
+print(algo.lcs("iskra", "spark"))                   # sk
+print(algo.knapsack([1, 3, 4, 5], [1, 4, 5, 7], 7))# 9
+print(algo.dijkstra(4, [[0,1,1],[1,2,2],[0,2,4],[2,3,1]], 0))
+print(algo.n_queens(4))                             # 2
+```
+
+Функции: `binary_search`, `lower_bound`, `upper_bound`, `is_sorted`, `lcs`,
+`lcs_length`, `knapsack`, `coin_change`, `lis`, `lis_sequence`, `bfs`, `dfs`,
+`topological_sort`, `dijkstra`, `floyd_warshall`, `is_bipartite`,
+`connected_components`, `matrix_mul`, `matrix_transpose`, `matrix_identity`,
+`matrix_add`, `dot`, `hanoi`, `n_queens`, `combinations`, `permutations`,
+`version`.
+
+Демо: `examples/cpp_algo.isk`, тест: `tests/cpp_algo.isk`.
 
 ### Встраивание в C++
 
@@ -215,9 +253,25 @@ Iskra().use { iskra ->
 }
 ```
 
-Биндинги лежат в `bindings/kotlin` (и зеркальные Java-классы в `bindings/java`).
+Биндинги лежат в `bindings/kotlin` (и зеркальные Java-классы в `bindings/java`):
+
+- `Iskra.kt` / `IskraNative.kt` — VM и JNI;
+- `IskraResult.kt` — `Ok`/`Err`, `tryRun`, `tryEval`, `tryCall`;
+- `IskraExtensions.kt` — `callInt`, `evalList`, `runFile`, `setAll`, `function`;
+- `IskraCollections.kt` — типизированные `IskraList` / `IskraMap`;
+- `IskraDsl.kt` — генерация исходников Iskra из Kotlin;
+- `demo/Demo.kt` и `demo/IskraTest.kt` — демо и 53 автотеста;
+- `build.gradle.kts` — готовый Gradle-проект.
+
+```kotlin
+when (val r = iskra.tryEval("21 * 2")) {
+    is IskraResult.Ok  -> println(r.value)
+    is IskraResult.Err -> println(r.message)
+}
+```
+
 `tools\build_jvm.ps1` собирает `dist\iskra_jvm.dll` и прогоняет Java-тест,
-`tools\build_kotlin.ps1` компилирует и запускает Kotlin-демо.
+`tools\build_kotlin.ps1` компилирует все Kotlin-модули, запускает тесты и демо.
 Документация: `docs/KOTLIN.md`.
 
 Rust-компонент (`rust/`, `no_std`) линкуется в `iskra.exe` и APK. Он даёт
@@ -401,6 +455,49 @@ print(counter())  # 1
 print(counter())  # 2
 ```
 
+### Классы и объекты
+
+```python
+class Animal:
+    fn init(name):
+        self.name = name
+
+    fn speak():
+        return self.name + " издаёт звук"
+
+class Dog(Animal):
+    fn speak():
+        return self.name + " лает"
+
+let d = new Dog("Рекс")
+print(d.speak())   # Рекс лает
+print(d.name)      # Рекс
+```
+
+`new` создаёт экземпляр, `init` — конструктор, `self` возвращается автоматически.
+Методы ищутся по классу и привязываются к экземпляру.
+
+### Исключения
+
+```python
+try:
+    throw "бум"
+catch err:
+    print("поймали:", err)
+finally:
+    print("готово")
+
+try:
+    let x = 1 / 0
+catch err:
+    print("ошибка времени выполнения:", err)
+```
+
+`try / catch / finally`, `throw` и ошибки времени выполнения (деление на ноль,
+отсутствующий ключ словаря, неизвестная переменная) раскручиваются одним
+механизмом. `finally` выполняется при нормальном выходе, `catch`, `return`,
+`break` и `continue`.
+
 ### Условия и циклы
 
 ```python
@@ -540,7 +637,8 @@ gfx.close()
 - `examples/3d.isk` — 3D: куб, сфера, цилиндр, камера.
 - `examples/music.isk` — музыка и звук.
 - `examples/plugin_demo.isk` — C++-плагин.
-- `examples/cpp_std.isk` — набор `cpp.*` (37 функций).
+- `examples/cpp_std.isk` — набор `cpp.*` (93 функции).
+- `examples/cpp_algo.isk` — алгоритмы `algo.*` (27 функций).
 - `examples/cpp_embed.cpp` — встраивание Iskra в C++ (`iskra.hpp`).
 - `examples/mathdemo.isk`, `examples/geometry.isk` — свои модули.
 - `examples/use_module.isk` — импорт своих модулей.
@@ -549,6 +647,9 @@ gfx.close()
 - `tests/stdmodules.isk` — проверка стандартных модулей.
 - `tests/newmodules.isk` — проверка новых модулей (codecs, crypto, datetime, stats, matrix, csv, ini, bigint, uuid, svg, table).
 - `tests/basics.isk` — набор проверок языка.
+- `tests/classes.isk` — классы, наследование, `new`, методы.
+- `tests/exceptions.isk` — `try / catch / finally / throw`.
+- `tests/cpp_std.isk`, `tests/cpp_algo.isk` — C++-плагины.
 
 ## Устройство
 

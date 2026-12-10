@@ -10,6 +10,33 @@ $Sfx = "C:\Program Files\7-Zip\7z.sfx"
 if (-not (Test-Path $SevenZip)) { throw "7-Zip not found at $SevenZip" }
 if (-not (Test-Path $Sfx)) { throw "7z.sfx not found at $Sfx" }
 
+# Build the installer UI stub when it is missing or newer sources exist.
+$Gcc = "C:\Users\nikik\Downloads\w64devkit\bin\gcc.exe"
+if (-not (Test-Path $Gcc)) { $Gcc = "gcc" }
+$Windres = "C:\Users\nikik\Downloads\w64devkit\bin\windres.exe"
+if (-not (Test-Path $Windres)) { $Windres = "windres" }
+$SetupExe = Join-Path $Root "IskraSetup.exe"
+$SetupSource = Join-Path $Root "setup.c"
+$NeedsBuild = -not (Test-Path $SetupExe)
+if (-not $NeedsBuild) {
+    $NeedsBuild = (Get-Item $SetupSource).LastWriteTime -gt (Get-Item $SetupExe).LastWriteTime
+}
+if ($NeedsBuild) {
+    Write-Host "==> Building IskraSetup.exe"
+    New-Item -ItemType Directory -Force (Join-Path $Root "build") | Out-Null
+    $IconObj = Join-Path $Root "build\iskra_icon.o"
+    $IconRc = Join-Path $Root "assets\iskra.rc"
+    if ((Test-Path $IconRc) -and (Test-Path $Windres)) {
+        & $Windres $IconRc -O coff -o $IconObj
+    }
+    $LinkArgs = @("-std=c11", "-O2", "-municode", $SetupSource)
+    if (Test-Path $IconObj) { $LinkArgs += $IconObj }
+    $LinkArgs += @("-o", $SetupExe, "-lole32", "-loleaut32", "-luuid",
+        "-lshell32", "-lgdi32", "-luser32", "-s")
+    & $Gcc @LinkArgs
+    if ($LASTEXITCODE -ne 0) { throw "IskraSetup.exe build failed" }
+}
+
 $Version = "0.1.0"
 $Out = Join-Path $Root "dist\IskraSetup-$Version.exe"
 $Stage = Join-Path $env:TEMP "iskra_sfx_stage"
@@ -80,13 +107,25 @@ GUIMode="2"
 if (Test-Path $Out) { Remove-Item $Out -Force }
 New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
 
+# Give the SFX module the Iskra spark. This must happen before packing:
+# editing resources of a self-extracting archive would drop its appended payload.
+$SetIcon = Join-Path $Root "tools\set_exe_icon.py"
+$Ico = Join-Path $Root "assets\icon\iskra.ico"
+$SfxWithIcon = Join-Path $env:TEMP "iskra_sfx_icon.sfx"
+Copy-Item $Sfx $SfxWithIcon -Force
+if ((Test-Path $SetIcon) -and (Test-Path $Ico)) {
+    & python $SetIcon $SfxWithIcon $Ico
+    if ($LASTEXITCODE -ne 0) { throw "icon injection failed" }
+}
+
 Push-Location $Stage
 try {
-    & $SevenZip a -t7z -mx=9 "-sfx$Sfx" $Out "*" | Out-Null
+    & $SevenZip a -t7z -mx=9 "-sfx$SfxWithIcon" $Out "*" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "7-Zip failed with code $LASTEXITCODE" }
 } finally {
     Pop-Location
 }
+Remove-Item $SfxWithIcon -Force -ErrorAction SilentlyContinue
 
 $size = (Get-Item $Out).Length
 Write-Host ("Built {0} ({1:N0} KB)" -f $Out, ($size / 1KB))

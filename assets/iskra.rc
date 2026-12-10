@@ -1,0 +1,3 @@
+// Windows icon resource for iskra.exe and iskra_ide.exe.
+// Build: windres assets\iskra.rc -O coff -o build\iskra_icon.o
+1 ICON "assets/icon/iskra.ico"

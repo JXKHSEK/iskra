@@ -1214,7 +1214,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     window_class.lpfnWndProc = window_proc;
     window_class.hInstance = instance;
     window_class.hCursor = LoadCursorW(NULL, IDC_ARROW);
-    window_class.hIcon = LoadIconW(NULL, IDI_APPLICATION);
+    window_class.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
+    if (!window_class.hIcon) window_class.hIcon = LoadIconW(NULL, IDI_APPLICATION);
+    window_class.hIconSm = window_class.hIcon;
     window_class.lpszClassName = L"IskraIdeWindow";
     window_class.hbrBackground = NULL;
     if (!RegisterClassExW(&window_class)) return 1;

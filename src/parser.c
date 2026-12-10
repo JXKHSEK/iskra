@@ -273,6 +273,9 @@ static Node* parse_assignment(Parser* p);
 static Node* parse_statement(Parser* p);
 static Node* parse_suite(Parser* p);
 static Node* parse_program(Parser* p);
+static Node* parse_class(Parser* p);
+static Node* parse_try(Parser* p);
+static Node* parse_throw(Parser* p);
 
 static Node* parse_fstring(Parser* p, Token* token) {
     ObjString* raw = ISK_AS_STRING(token->literal);
@@ -532,11 +535,28 @@ static Node* parse_postfix(Parser* p) {
 }
 
 static Node* parse_unary(Parser* p) {
-    if (match(p, TOK_MINUS) || match(p, TOK_PLUS) || match(p, TOK_TILDE)) {
+    if (match(p, TOK_MINUS) || match(p, TOK_PLUS) || match(p, TOK_TILDE) ||
+        match(p, TOK_NOT) || match(p, TOK_BANG)) {
         Token* op = previous_token(p);
         Node* n = node(N_UNARY, op->line);
-        n->as.unary.op = op->type;
+        n->as.unary.op = (op->type == TOK_BANG) ? TOK_NOT : op->type;
         n->as.unary.operand = parse_unary(p);
+        return n;
+    }
+    if (match(p, TOK_NEW)) {
+        Token* keyword = previous_token(p);
+        Node* target = parse_postfix(p);
+        Node* n = node(N_NEW, keyword->line);
+        if (target->type == N_CALL) {
+            n->as.newexpr.callee = target->as.call.callee;
+            n->as.newexpr.args = target->as.call.args;
+            n->as.newexpr.argc = target->as.call.argc;
+            free(target);
+        } else {
+            n->as.newexpr.callee = target;
+            n->as.newexpr.args = NULL;
+            n->as.newexpr.argc = 0;
+        }
         return n;
     }
     return parse_postfix(p);
@@ -712,6 +732,91 @@ static Node* parse_fn(Parser* p) {
     return n;
 }
 
+/* Every method gets an implicit first parameter `self`. */
+static void prepend_self(Parser* p, Node* fn) {
+    ObjString* self = isk_string_new(p->vm, "self", 4);
+    int arity = fn->as.fn.arity;
+    ObjString** params = (ObjString**)realloc(fn->as.fn.params,
+                                              sizeof(ObjString*) * (size_t)(arity + 1));
+    for (int i = arity; i > 0; i--) params[i] = params[i - 1];
+    params[0] = self;
+    fn->as.fn.params = params;
+    fn->as.fn.arity = arity + 1;
+}
+
+static Node* parse_class(Parser* p) {
+    Token name = *consume(p, TOK_NAME, "expected class name");
+    ObjString* base = NULL;
+    if (match(p, TOK_LPAREN)) {
+        if (!check(p, TOK_RPAREN)) {
+            Token base_token = *consume(p, TOK_NAME, "expected base class name");
+            base = token_string(p, &base_token);
+        }
+        consume(p, TOK_RPAREN, "expected ')' after base class");
+    }
+    consume(p, TOK_COLON, "expected ':' after class name");
+    Node* body = parse_suite(p);
+    Node* n = node(N_CLASS, name.line);
+    n->as.klass.name = token_string(p, &name);
+    n->as.klass.base = base;
+    n->as.klass.methods = NULL;
+    n->as.klass.count = 0;
+    if (body && body->type == N_BLOCK) {
+        for (int i = 0; i < body->as.block.count; i++) {
+            Node* stmt = body->as.block.stmts[i];
+            if (stmt->type != N_FN) {
+                error_at(p, &p->tokens->tokens[0], "only methods are allowed inside a class");
+                continue;
+            }
+            prepend_self(p, stmt);
+            n->as.klass.methods = (Node**)realloc(n->as.klass.methods,
+                sizeof(Node*) * (size_t)(n->as.klass.count + 1));
+            n->as.klass.methods[n->as.klass.count++] = stmt;
+        }
+        /* Steal the statements: the class node owns them now. */
+        free(body->as.block.stmts);
+        body->as.block.stmts = NULL;
+        body->as.block.count = 0;
+    }
+    isk_node_free(body);
+    return n;
+}
+
+static Node* parse_try(Parser* p) {
+    Node* n = node(N_TRY, previous_token(p)->line);
+    consume(p, TOK_COLON, "expected ':' after 'try'");
+    n->as.trycatch.body = parse_suite(p);
+    n->as.trycatch.catch_name = NULL;
+    n->as.trycatch.catch_body = NULL;
+    n->as.trycatch.finally_body = NULL;
+    if (match(p, TOK_CATCH)) {
+        if (match(p, TOK_NAME)) {
+            n->as.trycatch.catch_name = token_string(p, previous_token(p));
+        }
+        consume(p, TOK_COLON, "expected ':' after 'catch'");
+        n->as.trycatch.catch_body = parse_suite(p);
+    }
+    if (match(p, TOK_FINALLY)) {
+        consume(p, TOK_COLON, "expected ':' after 'finally'");
+        n->as.trycatch.finally_body = parse_suite(p);
+    }
+    if (!n->as.trycatch.catch_body && !n->as.trycatch.finally_body) {
+        error_here(p, "expected 'catch' or 'finally' after try block");
+    }
+    return n;
+}
+
+static Node* parse_throw(Parser* p) {
+    Node* n = node(N_THROW, previous_token(p)->line);
+    if (check(p, TOK_NEWLINE) || check(p, TOK_DEDENT) || check(p, TOK_EOF) ||
+        check(p, TOK_SEMICOLON)) {
+        n->as.throw_stmt.value = NULL;
+    } else {
+        n->as.throw_stmt.value = parse_expression(p);
+    }
+    return n;
+}
+
 static Node* parse_if_elif(Parser* p, int line) {
     Node* n = node(N_IF, line);
     n->as.ifelse.cond = parse_expression(p);
@@ -811,6 +916,9 @@ static Node* parse_suite(Parser* p) {
 static Node* parse_statement(Parser* p) {
     if (match(p, TOK_LET)) return parse_let(p);
     if (match(p, TOK_FN)) return parse_fn(p);
+    if (match(p, TOK_CLASS)) return parse_class(p);
+    if (match(p, TOK_TRY)) return parse_try(p);
+    if (match(p, TOK_THROW)) return parse_throw(p);
     if (match(p, TOK_IF)) return parse_if(p);
     if (match(p, TOK_WHILE)) return parse_while(p);
     if (match(p, TOK_FOR)) return parse_for(p);

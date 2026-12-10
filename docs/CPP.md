@@ -4,7 +4,7 @@ Iskra поддерживает C++ в трёх направлениях:
 
 1. **Плагины** — `.dll`/`.so`, которые расширяют язык новыми функциями.
 2. **Встраивание** — интерпретатор как библиотека внутри C++-программы.
-3. **Готовый набор `cpp.*`** — 37 функций стандартной библиотеки C++.
+3. **Готовые наборы** — 93 функции в `cpp.*` и 27 алгоритмов в `algo.*`.
 
 Заголовочные файлы: `src/iskra.hpp` (встраивание) и `src/iskra_plugin.hpp` (плагины).
 Оба header-only, C++17.
@@ -35,15 +35,48 @@ print(cpp.primes(20))               # [2, 3, 5, 7, 11, 13, 17, 19]
 
 | Группа | Функции |
 | --- | --- |
-| Строки | `upper`, `lower`, `trim`, `ltrim`, `rtrim`, `replace`, `split`, `join`, `starts_with`, `ends_with`, `contains`, `repeat`, `reverse`, `pad_left`, `pad_right`, `count` |
-| Списки | `sort`, `unique`, `sum`, `product`, `min`, `max`, `mean`, `median`, `variance`, `stddev` |
-| Числа | `clamp`, `lerp`, `gcd`, `lcm`, `is_prime`, `factorial`, `fibonacci`, `primes` |
-| Прочее | `hex`, `bin`, `version` |
+| Строки | `upper`, `lower`, `trim`, `ltrim`, `rtrim`, `capitalize`, `title`, `swap_case`, `replace`, `split`, `join`, `lines`, `words`, `repeat`, `reverse`, `pad_left`, `pad_right`, `center`, `strip_prefix`, `strip_suffix`, `truncate`, `chars`, `count`, `index_of`, `last_index_of`, `compare`, `levenshtein`, `slug` |
+| Символы | `is_digit`, `is_alpha`, `is_space`, `starts_with`, `ends_with`, `contains` |
+| Списки | `sort`, `unique`, `sum`, `product`, `min`, `max`, `mean`, `median`, `variance`, `stddev`, `percentile`, `gcd_list`, `slice`, `take`, `drop`, `flatten`, `chunk`, `zip`, `enumerate`, `index_of_item`, `compact`, `reverse_list`, `rotate`, `union`, `intersection`, `difference`, `range_list` |
+| Числа | `clamp`, `lerp`, `sign`, `is_even`, `is_odd`, `sum_digits`, `prime_factors`, `next_prime`, `round_to`, `gcd`, `lcm`, `is_prime`, `factorial`, `fibonacci`, `primes`, `deg`, `rad`, `hypot`, `log2`, `log10` |
+| Кодеки | `hex`, `bin`, `hex_encode`, `hex_decode`, `base64_encode`, `base64_decode`, `crc32`, `fnv1a`, `parse_int`, `parse_float`, `format_float` |
+| Прочее | `version` |
 
 Каждая функция доступна и как `cpp.имя(...)`, и как плоский алиас
 `cpp_имя(...)` — старые скрипты продолжают работать.
 
 Демо: `examples/cpp_std.isk`, тест: `tests/cpp_std.isk`.
+
+### Плагин `cpp_algo`
+
+`plugins/cpp_algo.cpp` — 27 алгоритмов и структур данных: поиск, динамическое
+программирование, графы, матрицы и комбинаторика. Сборка:
+
+```bat
+g++ -std=c++17 -O2 -shared -static-libgcc -static-libstdc++ ^
+  -Isrc plugins\cpp_algo.cpp -o plugins\cpp_algo.dll
+```
+
+```python
+load_plugin("plugins/cpp_algo.dll")
+
+print(algo.binary_search([1, 3, 5, 7, 9], 7))       # 3
+print(algo.lcs("iskra", "spark"))                    # sk
+print(algo.knapsack([1, 3, 4, 5], [1, 4, 5, 7], 7)) # 9
+print(algo.dijkstra(4, [[0,1,1],[1,2,2],[0,2,4],[2,3,1]], 0))
+print(algo.n_queens(4))                              # 2
+```
+
+| Группа | Функции |
+| --- | --- |
+| Поиск | `binary_search`, `lower_bound`, `upper_bound`, `is_sorted` |
+| Динамика | `lcs`, `lcs_length`, `knapsack`, `coin_change`, `lis`, `lis_sequence` |
+| Графы | `bfs`, `dfs`, `topological_sort`, `dijkstra`, `floyd_warshall`, `is_bipartite`, `connected_components` |
+| Матрицы | `matrix_mul`, `matrix_transpose`, `matrix_identity`, `matrix_add`, `dot` |
+| Комбинаторика | `hanoi`, `n_queens`, `combinations`, `permutations` |
+| Прочее | `version` |
+
+Демо: `examples/cpp_algo.isk`, тест: `tests/cpp_algo.isk`.
 
 ### Свой плагин
 
@@ -153,7 +186,8 @@ dist\cpp_embed.exe
 - `dist\iskra_core.dll` — интерпретатор как DLL;
 - `dist\libiskra_core.a` — import library для MinGW;
 - `dist\cpp_embed.exe` — пример `examples/cpp_embed.cpp`;
-- `plugins\cpp_std.dll` — плагин.
+- `plugins\cpp_std.dll` — стандартный плагин;
+- `plugins\cpp_algo.dll` — плагин алгоритмов.
 
 Своя программа:
 

@@ -102,6 +102,49 @@ pass
 - Комментарий начинается с `#`.
 - Однострочный блок: `if x: print(x)`, `for i in range(3): print(i); print(i*i)`.
 
+### Классы
+
+```python
+class Animal:
+    fn init(name):
+        self.name = name
+
+    fn speak():
+        return self.name + " издаёт звук"
+
+class Dog(Animal):
+    fn speak():
+        return self.name + " лает"
+
+let d = new Dog("Рекс")
+print(d.speak())   # Рекс лает
+print(d.name)      # Рекс
+```
+
+- `class Имя:` объявляет класс, `class Имя(Базовый):` — наследование.
+- `fn init(...)` — конструктор; `self` возвращается автоматически.
+- `new Имя(...)` создаёт экземпляр.
+- Методы и поля доступны через точку: `obj.method()`, `obj.field`.
+- Внутри метода `self` — текущий экземпляр.
+
+### Исключения
+
+```python
+try:
+    throw "бум"
+catch err:
+    print("поймали:", err)
+finally:
+    print("готово")
+```
+
+- `throw значение` выбрасывает исключение.
+- `catch err:` получает значение исключения.
+- `finally:` выполняется всегда: при нормальном выходе, `catch`, `return`,
+  `break` и `continue`.
+- Ошибки времени выполнения (деление на ноль, отсутствующий ключ словаря,
+  неизвестная переменная) тоже можно перехватить через `try / catch`.
+
 ## 5. Встроенные функции (120+)
 
 ### Вывод и ввод
@@ -407,6 +450,25 @@ import table
 `plugins/cpp_demo.cpp` → `plugins/cpp_demo.dll`, запуск —
 `examples/plugin_demo.isk`. На Android `load_plugin()` отключён ради
 безопасности.
+
+### C++-функции (`cpp.*`, `algo.*`)
+
+`plugins/cpp_std.cpp` даёт 93 функции: строки, символы, списки, числа,
+кодеки и контрольные суммы. `plugins/cpp_algo.cpp` добавляет 27 алгоритмов:
+поиск, динамическое программирование, графы, матрицы и комбинаторику.
+
+```python
+load_plugin("plugins/cpp_std.dll")
+print(cpp.upper("iskra"))
+print(cpp.base64_encode("Iskra"))
+
+load_plugin("plugins/cpp_algo.dll")
+print(algo.dijkstra(4, [[0,1,1],[1,2,2],[0,2,4],[2,3,1]], 0))
+print(algo.lcs("iskra", "spark"))
+```
+
+Подробные таблицы: `docs/CPP.md`. Тесты: `tests/cpp_std.isk`,
+`tests/cpp_algo.isk`.
 
 ### Rust-функции (`rust.*`)
 

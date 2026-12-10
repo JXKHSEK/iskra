@@ -46,6 +46,23 @@ void isk_node_free(Node* node) {
             free(node->as.fn.params);
             isk_node_free(node->as.fn.body);
             break;
+        case N_CLASS:
+            for (int i = 0; i < node->as.klass.count; i++) isk_node_free(node->as.klass.methods[i]);
+            free(node->as.klass.methods);
+            break;
+        case N_TRY:
+            isk_node_free(node->as.trycatch.body);
+            isk_node_free(node->as.trycatch.catch_body);
+            isk_node_free(node->as.trycatch.finally_body);
+            break;
+        case N_THROW:
+            isk_node_free(node->as.throw_stmt.value);
+            break;
+        case N_NEW:
+            isk_node_free(node->as.newexpr.callee);
+            for (int i = 0; i < node->as.newexpr.argc; i++) isk_node_free(node->as.newexpr.args[i]);
+            free(node->as.newexpr.args);
+            break;
         case N_RETURN: isk_node_free(node->as.ret.value); break;
         case N_BLOCK:
             for (int i = 0; i < node->as.block.count; i++) isk_node_free(node->as.block.stmts[i]);
