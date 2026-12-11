@@ -73,6 +73,7 @@ Copy-Item (Join-Path $Root "README.en.md") (Join-Path $Files "README.en.md") -Fo
 
 Copy-Tree (Join-Path $Root "modules") (Join-Path $Files "modules")
 Copy-Tree (Join-Path $Root "examples") (Join-Path $Files "examples")
+Copy-Tree (Join-Path $Root "benchmarks") (Join-Path $Files "benchmarks") @("bin")
 Copy-Tree (Join-Path $Root "docs") (Join-Path $Files "docs")
 Copy-Tree (Join-Path $Root "src") (Join-Path $Files "src")
 Copy-Tree (Join-Path $Root "bindings") (Join-Path $Files "bindings")
@@ -81,11 +82,11 @@ Copy-Tree (Join-Path $Root "tools\lua") (Join-Path $Files "tools\lua") @("src")
 
 # C++ and JVM/Kotlin runtime libraries
 $Dist = Join-Path $Root "dist"
-foreach ($name in @("iskra_core.dll", "libiskra_core.a", "iskra_jvm.dll", "cpp_embed.exe")) {
+foreach ($name in @("iskra_core.dll", "libiskra_core.a", "iskra_jvm.dll", "cpp_embed.exe", "iskractl.exe")) {
     $p = Join-Path $Dist $name
     if (Test-Path $p) { Copy-Item $p (Join-Path $Files $name) -Force }
 }
-foreach ($name in @("build_cpp.ps1", "build_jvm.ps1", "build_kotlin.ps1")) {
+foreach ($name in @("build_cpp.ps1", "build_go.ps1", "build_jvm.ps1", "build_kotlin.ps1")) {
     $p = Join-Path $Root "tools\$name"
     if (Test-Path $p) {
         New-Item -ItemType Directory -Force (Join-Path $Files "tools") | Out-Null

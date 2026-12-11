@@ -12,10 +12,15 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -45,6 +50,11 @@ public class MainActivity extends Activity implements View.OnClickListener,
     }
 
     public native String nativeRun(String source, String name, String cacheDir);
+    public native void nativeSurface(Surface surface, int width, int height);
+    public native void nativeSurfaceDestroyed();
+    public native void nativeResize(int width, int height);
+    public native void nativeTouch(int x, int y, int down);
+    public native void nativeStop();
 
     private static final String PREFS = "iskra";
     private static final String KEY_SOURCE = "source";
@@ -74,7 +84,8 @@ public class MainActivity extends Activity implements View.OnClickListener,
 
     private static final String[] EXAMPLE_NAMES = {
         "Приветствие", "Числа Фибоначчи", "Списки и строки", "Файлы",
-        "Музыка", "Модули", "Rust", "Lua", "Графики SVG", "Крипто и bigint"
+        "Музыка", "Модули", "Rust", "Lua", "Графики SVG", "Крипто и bigint",
+        "Графика raylib"
     };
 
     private static final String[] EXAMPLE_SOURCES = {
@@ -87,7 +98,8 @@ public class MainActivity extends Activity implements View.OnClickListener,
         "# Rust-функции\nprint(\"Rust\", rust.version())\nprint(\"base64:\", rust.base64_encode(\"Iskra\"))\nprint(\"gcd:\", rust.gcd(54, 24))\nprint(\"reverse:\", rust.reverse(\"Iskra\"))\n\nlet xs = [3, 1, 2]\nrust.sort_i64(xs)\nprint(\"sorted:\", xs)\n",
         "# Lua 5.4 внутри Iskra\nprint(lua.version())\nlua.run(\"function greet(name) return 'Привет, ' .. name end\")\nprint(lua.call(\"greet\", [\"Iskra\"]))\nprint(\"2^10 =\", lua.eval(\"2 ^ 10\"))\nprint(\"таблица:\", lua.eval(\"{3, 1, 2}\"))\n",
         "# SVG-графики без библиотек\nimport svg\n\nlet chart = svg.bar_title([3, 7, 2, 9, 5], \"Продажи\", 640, 360)\nwrite_file(\"chart.svg\", chart)\nprint(\"SVG байт:\", len(chart))\nprint(\"есть svg:\", contains(chart, \"<svg\"))\nprint(\"спарклайн:\", len(svg.sparkline([1, 2, 3, 2, 5], 160, 50)))\nwrite_file(\"chart.svg\", svg.line_title([1, 4, 2, 8, 5], \"Тренд\", 640, 360))\nprint(\"готово: chart.svg\")\n",
-        "# Крипто и большие числа\nimport crypto\nimport bigint\n\nprint(\"sha256:\", crypto.sha256_hex(\"Iskra\"))\nprint(\"hmac:\", len(crypto.hmac_sha256_hex(\"key\", \"message\")))\nprint(\"2^128:\", bigint.pow(\"2\", 128))\nprint(\"100! знаков:\", len(bigint.factorial(100)))\nprint(\"7^560 mod 561:\", bigint.powmod(\"7\", 560, \"561\"))\n"
+        "# Крипто и большие числа\nimport crypto\nimport bigint\n\nprint(\"sha256:\", crypto.sha256_hex(\"Iskra\"))\nprint(\"hmac:\", len(crypto.hmac_sha256_hex(\"key\", \"message\")))\nprint(\"2^128:\", bigint.pow(\"2\", 128))\nprint(\"100! знаков:\", len(bigint.factorial(100)))\nprint(\"7^560 mod 561:\", bigint.powmod(\"7\", 560, \"561\"))\n",
+        "# Графика raylib: настоящий OpenGL ES на SurfaceView\n# Кнопка «Назад» останавливает цикл.\ngfx.init(800, 600)\n\nwhile not gfx.should_close():\n    gfx.begin()\n    gfx.clear(18, 20, 26)\n    let t = gfx.time()\n    let cx = gfx.width() / 2\n    let cy = gfx.height() / 2\n    for i in range(24):\n        let a = t * 1.4 + i * 0.2618\n        let x = cx + cos(a) * 150\n        let y = cy + sin(a) * 150\n        gfx.circle(x, y, 26, gfx.color(255, 120, 40))\n    gfx.circle_lines(cx, cy, 190, gfx.color(0, 228, 180))\n    gfx.text(\"ISKRA + RAYLIB\", 24, 24, 28, gfx.color(0, 228, 180))\n    gfx.text(\"tap x: \" + str(gfx.mouse_x()), 24, 70, 20, gfx.color(210, 214, 225))\n    gfx.text(\"fps: \" + str(gfx.fps()), 24, 100, 20, gfx.color(210, 214, 225))\n    gfx.draw_fps(24, 130)\n    gfx.end()\n\ngfx.close()\nprint(\"графика завершена\")\n"
     };
 
     private EditText editor;
@@ -95,6 +107,15 @@ public class MainActivity extends Activity implements View.OnClickListener,
     private TextView status;
     private Button runButton;
     private SharedPreferences prefs;
+    private FrameLayout frame;
+    private SurfaceView gfxView;
+    private Surface gfxSurface;
+    private int gfxSurfaceWidth;
+    private int gfxSurfaceHeight;
+    private boolean surfaceReady;
+    private boolean gfxPending;
+    private boolean gfxActive;
+    private String gfxSource = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -174,7 +195,20 @@ public class MainActivity extends Activity implements View.OnClickListener,
         root.addView(status, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        setContentView(root);
+        frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.rgb(24, 26, 32));
+        frame.addView(root, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        gfxView = new SurfaceView(this);
+        gfxView.setVisibility(View.GONE);
+        gfxView.setBackgroundColor(Color.BLACK);
+        gfxView.getHolder().addCallback(new GfxSurfaceCallback(this));
+        gfxView.setOnTouchListener(new GfxTouchListener(this));
+        frame.addView(gfxView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        setContentView(frame);
         updateStatus();
         if (loadError != null) {
             output.setText("Не удалось загрузить нативную библиотеку:\n" + loadError);
@@ -360,14 +394,143 @@ public class MainActivity extends Activity implements View.OnClickListener,
             output.setText("Нативная библиотека не загрузилась:\n" + loadError);
             return;
         }
+        if (gfxActive || gfxPending) return;
         saveSource();
         updateStatus();
         String source = editor.getText().toString();
+        if (source.contains("gfx.")) {
+            startGraphics(source);
+        } else {
+            startRun(source, false);
+        }
+    }
+
+    private void startGraphics(String source) {
+        gfxSource = source;
+        gfxActive = true;
+        output.setText("");
+        status.setText("Графика · кнопка «Назад» останавливает");
+        gfxView.setVisibility(View.VISIBLE);
         runButton.setEnabled(false);
-        output.setText("Запуск...");
+        if (surfaceReady && gfxSurface != null && gfxSurface.isValid()) {
+            nativeSurface(gfxSurface, gfxSurfaceWidth, gfxSurfaceHeight);
+            startRun(source, true);
+        } else {
+            gfxPending = true;
+            frame.postDelayed(new GfxStartTimeout(this), 4000);
+        }
+    }
+
+    private void startRun(String source, boolean graphics) {
+        runButton.setEnabled(false);
+        if (!graphics) {
+            output.setText("Запуск...");
+            status.setText("Выполняется...");
+        }
         /* A large explicit stack keeps the interpreter safe even on devices
          * with a small default pthread stack (the VM itself lives on the heap). */
         new Thread(null, new RunTask(this, source), "iskra-run", 8 * 1024 * 1024).start();
+    }
+
+    private static final class GfxStartTimeout implements Runnable {
+        private final MainActivity activity;
+
+        GfxStartTimeout(MainActivity activity) {
+            this.activity = activity;
+        }
+
+        @Override
+        public void run() {
+            if (!activity.gfxPending) return;
+            activity.gfxPending = false;
+            activity.gfxActive = false;
+            activity.surfaceReady = false;
+            activity.gfxView.setVisibility(View.GONE);
+            activity.runButton.setEnabled(true);
+            activity.output.setText("Не удалось создать графическую поверхность.\n"
+                    + "Попробуйте запустить ещё раз.");
+            activity.status.setText("Готово");
+        }
+    }
+
+    private static final class GfxTouchListener implements View.OnTouchListener {
+        private final MainActivity activity;
+
+        GfxTouchListener(MainActivity activity) {
+            this.activity = activity;
+        }
+
+        @Override
+        public boolean onTouch(View view, MotionEvent event) {
+            try {
+                int action = event.getActionMasked();
+                int down = (action == MotionEvent.ACTION_DOWN
+                        || action == MotionEvent.ACTION_MOVE) ? 1 : 0;
+                activity.nativeTouch((int)event.getX(), (int)event.getY(), down);
+            } catch (Throwable ignored) {
+            }
+            return true;
+        }
+    }
+
+    private static final class GfxSurfaceCallback implements SurfaceHolder.Callback {
+        private final MainActivity activity;
+
+        GfxSurfaceCallback(MainActivity activity) {
+            this.activity = activity;
+        }
+
+        @Override
+        public void surfaceCreated(SurfaceHolder holder) {
+            try {
+                activity.surfaceReady = true;
+                int width = holder.getSurfaceFrame().width();
+                int height = holder.getSurfaceFrame().height();
+                if (width <= 0) width = activity.gfxView.getWidth();
+                if (height <= 0) height = activity.gfxView.getHeight();
+                activity.gfxSurface = holder.getSurface();
+                activity.gfxSurfaceWidth = width;
+                activity.gfxSurfaceHeight = height;
+                activity.nativeSurface(holder.getSurface(), width, height);
+                if (activity.gfxPending) {
+                    activity.gfxPending = false;
+                    activity.startRun(activity.gfxSource, true);
+                }
+            } catch (Throwable t) {
+                activity.reportError("Графика", t);
+            }
+        }
+
+        @Override
+        public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+            try {
+                activity.gfxSurfaceWidth = width;
+                activity.gfxSurfaceHeight = height;
+                activity.nativeResize(width, height);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @Override
+        public void surfaceDestroyed(SurfaceHolder holder) {
+            try {
+                activity.surfaceReady = false;
+                activity.gfxPending = false;
+                activity.gfxSurface = null;
+                activity.nativeSurfaceDestroyed();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (gfxActive) {
+            status.setText("Останавливаю графику...");
+            nativeStop();
+            return;
+        }
+        super.onBackPressed();
     }
 
     private void openFile() {
@@ -410,6 +573,7 @@ public class MainActivity extends Activity implements View.OnClickListener,
     protected void onPause() {
         super.onPause();
         try {
+            if (gfxActive) nativeStop();
             saveSource();
             updateStatus();
             Audio.stop();
@@ -471,8 +635,14 @@ public class MainActivity extends Activity implements View.OnClickListener,
         @Override
         public void run() {
             if (activity.isFinishing()) return;
+            if (activity.gfxActive) {
+                activity.gfxActive = false;
+                activity.gfxPending = false;
+                activity.gfxView.setVisibility(View.GONE);
+            }
             activity.output.setText(text);
             activity.runButton.setEnabled(true);
+            activity.updateStatus();
         }
     }
 

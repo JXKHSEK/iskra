@@ -368,6 +368,7 @@ bool isk_map_set(VM* vm, ObjMap* map, Value key, Value value) {
     if (found) {
         int entry = map->index[slot];
         map->entries[entry - 1].value = value;
+        map->version++;
         return true;
     }
     if (map->count >= map->capacity) {
@@ -419,9 +420,22 @@ bool isk_map_delete(VM* vm, ObjMap* map, Value key) {
     bool found = false;
     int slot = map_find_slot(map, key, hash, &found);
     if (!found) return false;
-    int entry = map->index[slot];
-    map->entries[entry - 1].used = false;
+    int removed = map->index[slot] - 1;
     map->index[slot] = MAP_TOMBSTONE;
+    if (map->index_used > 0) map->index_used--;
+    int last = map->count - 1;
+    if (removed != last) {
+        /* Keep entries[0..count) densely packed: the collector and the map
+         * iterator rely on that invariant. */
+        map->entries[removed] = map->entries[last];
+        for (int i = 0; i < map->index_capacity; i++) {
+            if (map->index[i] == last + 1) {
+                map->index[i] = removed + 1;
+                break;
+            }
+        }
+    }
+    map->entries[last].used = false;
     map->count--;
     map->version++;
     return true;

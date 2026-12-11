@@ -35,6 +35,8 @@ Hello, Iskra!
 - C/C++/Rust extensions via `load_plugin("plugin.dll")`; 31 Rust functions in `rust.*`.
 - C++: a ready-made `cpp.*` set (93 functions), `algo.*` algorithms (27 functions) and interpreter embedding via `iskra.hpp`.
 - Kotlin/JVM: JNI bindings, typed helpers, `IskraResult`, a DSL, collection wrappers and automated tests.
+- Go: the standard library as the `go.*` plugin (28 functions: crypto, JSON, regexp, time),
+  embedding Iskra in Go (`bindings/go`) and the Go-written `iskractl` CLI. Iskra syntax is unchanged.
 - Embedded Lua 5.4: `lua.run`, `lua.eval`, `lua.call`, `lua.get`, `lua.set`,
   `lua.do_file` — with no Lua access to `io`, `os`, `package` or `debug`.
 - Lightweight IDE `iskra_ide.exe`: syntax highlighting, run, check, console.
@@ -47,6 +49,8 @@ Hello, Iskra!
 Iskra deliberately stays small:
 
 - `iskra.exe` — about **1.75 MB** (interpreter + raylib + Lua, no external DLLs).
+- The optional `plugins/go_std.dll` Go plugin is about **5.5 MB**; Iskra works
+  exactly as before without it.
 - Sources without `vendor/` — under 1 MB.
 - Android APK — `arm64-v8a` only, no Gradle scaffolding and no Rust std
   (`no_std` component), about **0.55 MB**.
@@ -60,6 +64,7 @@ embeddable build is about 11 MB. Iskra does not drag Python's standard library a
 - GCC (the project is built and tested with w64devkit GCC 16.2.0).
 - raylib is already in `vendor/raylib` (header, `libraylib.a`, `raylib.dll`).
   Linking is static, so `raylib.dll` next to `iskra.exe` is not needed.
+- Go 1.22+ — only for `tools\build_go.ps1` and the `go_std` plugin.
 
 ## Building
 
@@ -87,6 +92,15 @@ everything else works.
 
 If GCC is not in `C:\Users\nikik\Downloads\w64devkit\bin`, adjust `GCC` in
 `build.bat` or use `make`.
+
+The Go part (the `go_std` plugin, bindings and `iskractl`) is built separately:
+
+```bat
+powershell -ExecutionPolicy Bypass -File tools\build_go.ps1
+```
+
+The script locates Go and GCC, works around cgo's problem with spaces in the
+repository path, and runs the Go tests. See `docs/GO.md`.
 
 ## Running
 
@@ -275,6 +289,45 @@ when (val r = iskra.tryEval("21 * 2")) {
 `tools\build_kotlin.ps1` compiles every Kotlin module, runs the tests and the demo.
 Docs: `docs/KOTLIN.md`.
 
+### Go: standard library and tooling
+
+Go is an external layer, not new Iskra syntax:
+
+```python
+load_plugin("plugins/go_std.dll")
+
+print(go.version())                 # go1.27.5 windows/amd64
+print(go.sha256("iskra"))           # hex SHA-256
+print(go.split("a,b,c", ","))       # ["a", "b", "c"]
+print(go.json_pretty("{\"a\":1}"))
+print(go.regex_find("[0-9]+", "a1b22"))  # ["1", "22"]
+```
+
+28 functions cover strings, SHA-256/SHA-1/MD5, Base64/URL, JSON, regexp, time,
+sorting, `uuid` and `rand_int`. The plugin is an ordinary c-shared DLL built by
+the Go compiler; Iskra loads it through the same `load_plugin` as C/C++.
+
+Embedding in Go is the `bindings/go` package — pure Go over `iskra_core.dll`,
+no cgo:
+
+```go
+vm, _ := iskra.New()
+defer vm.Close()
+vm.Run("fn fib(n): ...", "main.isk")
+value, _ := vm.CallInt("fib", 30)
+```
+
+`iskractl` is Iskra tooling written in Go: `run`, `check`, `eval`, `repl`,
+`bench`, `fmt`, `version`.
+
+```bat
+powershell -ExecutionPolicy Bypass -File tools\build_go.ps1
+iskra.exe tests\go_std.isk
+dist\iskractl.exe bench examples\fib.isk 10
+```
+
+Docs: `docs/GO.md`.
+
 The Rust component (`rust/`, `no_std`) is linked into `iskra.exe` and the APK. It
 provides the `rust` namespace (31 functions):
 
@@ -422,9 +475,11 @@ adb install -r dist\iskra-android.apk
 ```
 
 On Android the language, modules, files, C functions and music (`music.play`) are
-available; `music.wav` lives in assets and is copied to the cache on start. `gfx` is
-present, but drawing is replaced with a stub (the raylib window is not created in
-this build), so 3D demos do not open a window on the phone.
+available; `music.wav` lives in assets and is copied to the cache on start. Graphics
+through `gfx.*` are real: raylib's renderer (`rlgl`) draws with EGL/OpenGL ES 2.0 on
+a `SurfaceView`, so 2D, text, FPS and 3D demos run on the phone. A script that uses
+`gfx.` hides the editor; the **Back** button stops the loop, and screen touches are
+exposed as `gfx.mouse_*`.
 
 ## Syntax
 
@@ -664,7 +719,7 @@ src/
   vm.c           stack VM, calls, iteration, GC
   builtins.c     built-in functions
   gfx.c          raylib bindings
-  gfx_stub.c     gfx stub for Android
+  gfx_android.c  Android gfx on EGL + raylib renderer (rlgl)
   api.h/.c       shared source runner (CLI and Android)
   embed.h/.c     C embedding API: eval/call/value serialization
   iskra.hpp      header-only C++17: iskra::VM and iskra::Value

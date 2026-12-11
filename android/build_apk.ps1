@@ -108,7 +108,7 @@ if ($Cargo -and $RustUp) {
 $Sources = @(
     "src\value.c", "src\lexer.c", "src\ast.c", "src\parser.c",
     "src\compiler.c", "src\vm.c", "src\builtins.c", "src\api.c",
-    "src\gfx_stub.c", "src\audio_android.c", "src\plugin.c",
+    "src\gfx_android.c", "src\audio_android.c", "src\plugin.c",
     "src\rust_bridge.c", "src\lua_bridge.c", "src\builtin_modules.c",
     "src\embed.c", "src\jvm_bridge.c",
     "android\jni\iskra_bridge.c"
@@ -122,7 +122,8 @@ $SoPath = Join-Path $BuildDir "native\lib\arm64-v8a\libiskra.so"
     "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384" -s `
     -I (Join-Path $Root "src") -I (Join-Path $AndroidDir "jni") `
     -I (Join-Path $Root "vendor\lua\src") `
-    $Sources @RustLink -o $SoPath -lm -llog -ldl
+    -I (Join-Path $Root "vendor\raylib_android") `
+    $Sources @RustLink -o $SoPath -lm -llog -ldl -landroid -lEGL -lGLESv2
 if ($LASTEXITCODE -ne 0) { throw "Native build failed" }
 
 Write-Host "==> Compiling Java"

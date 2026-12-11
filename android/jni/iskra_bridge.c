@@ -17,9 +17,11 @@
 #include <errno.h>
 
 #include <android/log.h>
+#include <android/native_window_jni.h>
 
 #include "value.h"
 #include "api.h"
+#include "gfx_android.h"
 
 #ifdef ISKRA_HAVE_RUST
 extern const char* iskra_rust_version(void);
@@ -139,6 +141,42 @@ static bool android_exit(VM* vm, int argc, Value* args, Value* out) {
     return true;
 }
 
+JNIEXPORT void JNICALL
+Java_com_iskra_app_MainActivity_nativeSurface(JNIEnv* env, jobject thiz,
+                                              jobject jsurface, jint width, jint height) {
+    (void)thiz;
+    ANativeWindow* window = NULL;
+    if (jsurface != NULL) window = ANativeWindow_fromSurface(env, jsurface);
+    isk_android_gfx_surface(window, (int)width, (int)height);
+    if (window != NULL) ANativeWindow_release(window);
+}
+
+JNIEXPORT void JNICALL
+Java_com_iskra_app_MainActivity_nativeSurfaceDestroyed(JNIEnv* env, jobject thiz) {
+    (void)env; (void)thiz;
+    isk_android_gfx_surface(NULL, 0, 0);
+}
+
+JNIEXPORT void JNICALL
+Java_com_iskra_app_MainActivity_nativeResize(JNIEnv* env, jobject thiz,
+                                             jint width, jint height) {
+    (void)env; (void)thiz;
+    isk_android_gfx_resize((int)width, (int)height);
+}
+
+JNIEXPORT void JNICALL
+Java_com_iskra_app_MainActivity_nativeTouch(JNIEnv* env, jobject thiz,
+                                            jint x, jint y, jint down) {
+    (void)env; (void)thiz;
+    isk_android_gfx_touch((int)x, (int)y, (int)down);
+}
+
+JNIEXPORT void JNICALL
+Java_com_iskra_app_MainActivity_nativeStop(JNIEnv* env, jobject thiz) {
+    (void)env; (void)thiz;
+    isk_android_gfx_stop();
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_iskra_app_MainActivity_nativeRun(JNIEnv* env, jobject thiz,
                                           jstring jsource, jstring jname, jstring jcache) {
@@ -201,6 +239,7 @@ Java_com_iskra_app_MainActivity_nativeRun(JNIEnv* env, jobject thiz,
         status = isk_run_source(vm, source, script_path, false);
         fflush(stdout);
         fflush(stderr);
+        isk_android_gfx_shutdown();
         isk_vm_free(vm);
         free(vm);
     } else {

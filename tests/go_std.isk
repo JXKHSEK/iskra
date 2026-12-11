@@ -1,0 +1,43 @@
+# Go standard-library plugin: strings, crypto, JSON, regexp, time, sorting.
+let loaded = load_plugin("plugins/go_std.dll")
+assert(loaded == 0, "go_std plugin did not load")
+
+print("go.version:", go.version())
+assert(go.upper("iskra") == "ISKRA")
+assert(go.lower("ISKRA") == "iskra")
+assert(go.trim("  x  ") == "x")
+assert(go.contains("iskra", "skr"))
+assert(go.has_prefix("iskra", "isk"))
+assert(go.split("a,b,c", ",") == ["a", "b", "c"])
+assert(go.join(["a", "b", "c"], "-") == "a-b-c")
+assert(go.replace("a-b-a", "a", "x", 1) == "x-b-a")
+assert(go.repeat("ab", 3) == "ababab")
+
+assert(len(go.sha256("iskra")) == 64)
+assert(len(go.sha1("iskra")) == 40)
+assert(len(go.md5("iskra")) == 32)
+assert(go.unbase64(go.base64("hello")) == "hello")
+
+assert(go.url_decode(go.url_encode("a b&c")) == "a b&c")
+
+assert(go.json_valid("{\"a\": 1}"))
+assert(not go.json_valid("{broken"))
+assert(go.json_compact(" { \"a\" : 1 } ") == "{\"a\":1}")
+print("json_pretty:", go.json_pretty("{\"a\":1}"))
+
+assert(go.regex("^isk", "iskra"))
+assert(not go.regex("^rust", "iskra"))
+assert(go.regex_find("[0-9]+", "a1b22c333") == ["1", "22", "333"])
+
+assert(go.sort([3, 1, 2]) == [1, 2, 3])
+assert(go.sort(["c", "a", "b"]) == ["a", "b", "c"])
+assert(go.sort([2.5, 1.5]) == [1.5, 2.5])
+
+assert(go.time_ms() > 1700000000000)
+assert(go.time_ns() > 0)
+assert(len(go.now()) >= 20)
+let u = go.uuid()
+assert(len(u) == 36)
+assert(go.rand_int(10) >= 0)
+
+print("go_std OK")

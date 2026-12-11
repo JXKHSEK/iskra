@@ -35,6 +35,8 @@ $ iskra examples\hello.isk
 - C/C++/Rust-расширения через `load_plugin("plugin.dll")`; 31 функция Rust в `rust.*`.
 - C++: готовый набор `cpp.*` (93 функции), алгоритмы `algo.*` (27 функций) и встраивание интерпретатора через `iskra.hpp`.
 - Kotlin/JVM: JNI-биндинги, typed-хелперы, `IskraResult`, DSL, обёртки коллекций и автотесты.
+- Go: стандартная библиотека как плагин `go.*` (28 функций: crypto, JSON, regexp, time),
+  встраивание Iskra в Go (`bindings/go`) и CLI `iskractl` на Go. Синтаксис Iskra не меняется.
 - Встроенный Lua 5.4: `lua.run`, `lua.eval`, `lua.call`, `lua.get`, `lua.set`,
   `lua.do_file` — без доступа Lua к `io`, `os`, `package` и `debug`.
 - Лёгкая IDE `iskra_ide.exe`: подсветка синтаксиса, запуск, проверка, консоль.
@@ -47,6 +49,8 @@ $ iskra examples\hello.isk
 Iskra сознательно остаётся лёгкой:
 
 - `iskra.exe` — около **1.75 МБ** (интерпретатор + raylib + Lua, без внешних DLL).
+- Go-плагин `plugins/go_std.dll` — около **5.5 МБ** и полностью опционален:
+  без него Iskra работает как раньше.
 - Исходники без `vendor/` — меньше 1 МБ.
 - Android APK — только `arm64-v8a`, без Gradle-обвязки и без Rust std
   (`no_std`-компонент), около **0.55 МБ**.
@@ -60,6 +64,7 @@ Iskra сознательно остаётся лёгкой:
 - GCC (проект собран и проверен на w64devkit GCC 16.2.0).
 - raylib уже лежит в `vendor/raylib` (заголовок, `libraylib.a`, `raylib.dll`).
   Линковка статическая, `raylib.dll` рядом с `iskra.exe` не нужен.
+- Go 1.22+ — только для `tools\build_go.ps1` и плагина `go_std`.
 
 ## Сборка
 
@@ -86,6 +91,15 @@ Rust-компонент необязателен: без `libiskra_rust.a` и `-
 
 Если GCC не в `C:\Users\nikik\Downloads\w64devkit\bin`, поправьте `GCC` в `build.bat`
 или используйте `make`.
+
+Go-часть (плагин `go_std`, биндинги и `iskractl`) собирается отдельно:
+
+```bat
+powershell -ExecutionPolicy Bypass -File tools\build_go.ps1
+```
+
+Скрипт сам находит Go и GCC, обходит проблему cgo с пробелами в пути и
+запускает Go-тесты. Подробности: `docs/GO.md`.
 
 ## Запуск
 
@@ -274,6 +288,45 @@ when (val r = iskra.tryEval("21 * 2")) {
 `tools\build_kotlin.ps1` компилирует все Kotlin-модули, запускает тесты и демо.
 Документация: `docs/KOTLIN.md`.
 
+### Go: стандартная библиотека и инструменты
+
+Go подключён как внешний слой, а не как новый синтаксис Iskra:
+
+```python
+load_plugin("plugins/go_std.dll")
+
+print(go.version())                 # go1.27.5 windows/amd64
+print(go.sha256("iskra"))           # SHA-256 в hex
+print(go.split("a,b,c", ","))       # ["a", "b", "c"]
+print(go.json_pretty("{\"a\":1}"))
+print(go.regex_find("[0-9]+", "a1b22"))  # ["1", "22"]
+```
+
+28 функций: строки, SHA-256/SHA-1/MD5, Base64/URL, JSON, regexp, время,
+сортировка, `uuid`, `rand_int`. Плагин — обычная c-shared DLL, собранная
+компилятором Go; Iskra видит её через тот же `load_plugin`, что и C/C++.
+
+Встраивание в Go — пакет `bindings/go`, чистый Go через `iskra_core.dll`
+(без cgo):
+
+```go
+vm, _ := iskra.New()
+defer vm.Close()
+vm.Run("fn fib(n): ...", "main.isk")
+value, _ := vm.CallInt("fib", 30)
+```
+
+`iskractl` — инструменты для Iskra, написанные на Go: `run`, `check`, `eval`,
+`repl`, `bench`, `fmt`, `version`.
+
+```bat
+powershell -ExecutionPolicy Bypass -File tools\build_go.ps1
+iskra.exe tests\go_std.isk
+dist\iskractl.exe bench examples\fib.isk 10
+```
+
+Документация: `docs/GO.md`.
+
 Rust-компонент (`rust/`, `no_std`) линкуется в `iskra.exe` и APK. Он даёт
 пространство имён `rust` (31 функция):
 
@@ -421,9 +474,11 @@ adb install -r dist\iskra-android.apk
 ```
 
 На Android доступны язык, модули, файлы, C-функции и музыка (`music.play`);
-`music.wav` лежит в assets и копируется в кэш при старте. `gfx` присутствует,
-но рисование заменено заглушкой (окно raylib на Android в этой сборке не
-создаётся), поэтому 3D-демо на телефоне не открывает окно.
+`music.wav` лежит в assets и копируется в кэш при старте. Графика `gfx.*`
+работает по-настоящему: raylib-рендерер (`rlgl`) рисует через EGL/OpenGL ES 2.0
+на `SurfaceView`, поэтому 2D, текст, FPS и 3D-демо запускаются на телефоне.
+Скрипт с `gfx.` скрывает редактор; кнопка **Назад** останавливает цикл, касания
+экрана доступны как `gfx.mouse_*`.
 
 ## Синтаксис
 
@@ -664,7 +719,7 @@ src/
   vm.c           стековая VM, вызовы, итерация, GC
   builtins.c     встроенные функции
   gfx.c          привязки raylib
-  gfx_stub.c     заглушка gfx для Android
+  gfx_android.c  gfx на EGL + рендерер raylib (rlgl) для Android
   api.h/.c       общий запуск исходника (CLI и Android)
   embed.h/.c     C-API встраивания: eval/call/сериализация значений
   iskra.hpp      header-only C++17: iskra::VM и iskra::Value

@@ -38,8 +38,8 @@ function Copy-Tree($from, $to, $exclude = @()) {
 # --- source archive ---
 $SrcStage = Join-Path $Stage "iskra-$Version"
 New-Item -ItemType Directory -Force $SrcStage | Out-Null
-foreach ($name in @("src", "docs", "examples", "tests", "modules", "vendor", "android", "rust", "tools", "ide", "plugins", "bindings", "assets")) {
-    Copy-Tree (Join-Path $Root $name) (Join-Path $SrcStage $name) @("build", "target", "debug.keystore")
+foreach ($name in @("src", "docs", "examples", "tests", "benchmarks", "modules", "vendor", "android", "rust", "tools", "ide", "plugins", "bindings", "assets")) {
+    Copy-Tree (Join-Path $Root $name) (Join-Path $SrcStage $name) @("build", "target", "debug.keystore", "bin")
 }
 foreach ($file in @("build.bat", "build_apk.bat", "Makefile", "README.md", "README.en.md", "run.bat", "lua.bat", "iskra.exe", "iskra_ide.exe")) {
     $p = Join-Path $Root $file
@@ -61,6 +61,7 @@ Copy-Item (Join-Path $Root "iskra.exe") (Join-Path $WinStage "iskra.exe") -Force
 Copy-Item (Join-Path $Root "iskra_ide.exe") (Join-Path $WinStage "iskra_ide.exe") -Force
 Copy-Tree (Join-Path $Root "examples") (Join-Path $WinStage "examples")
 Copy-Tree (Join-Path $Root "tests") (Join-Path $WinStage "tests")
+Copy-Tree (Join-Path $Root "benchmarks") (Join-Path $WinStage "benchmarks") @("bin")
 Copy-Tree (Join-Path $Root "modules") (Join-Path $WinStage "modules")
 Copy-Tree (Join-Path $Root "docs") (Join-Path $WinStage "docs")
 Copy-Tree (Join-Path $Root "plugins") (Join-Path $WinStage "plugins")
@@ -68,7 +69,7 @@ Copy-Tree (Join-Path $Root "bindings") (Join-Path $WinStage "bindings")
 Copy-Tree (Join-Path $Root "src") (Join-Path $WinStage "src")
 Copy-Tree (Join-Path $Root "assets") (Join-Path $WinStage "assets")
 $Dist = Join-Path $Root "dist"
-foreach ($name in @("iskra_core.dll", "libiskra_core.a", "iskra_jvm.dll", "cpp_embed.exe")) {
+foreach ($name in @("iskra_core.dll", "libiskra_core.a", "iskra_jvm.dll", "cpp_embed.exe", "iskractl.exe")) {
     $p = Join-Path $Dist $name
     if (Test-Path $p) { Copy-Item $p (Join-Path $WinStage $name) -Force }
 }

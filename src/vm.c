@@ -410,6 +410,19 @@ static bool run_binary(VM* vm, OpCode op, int line) {
     return true;
 }
 
+/* Dispatch-loop stack accessors.  Keeping these as macros avoids a function
+ * call per push/pop/peek, which dominates arithmetic-heavy code. */
+#define RUN_PUSH(value) do { \
+    if (vm->stack_top >= vm->stack + ISK_STACK_MAX) { \
+        vm->has_error = true; \
+        snprintf(vm->error, sizeof(vm->error), "stack overflow"); \
+    } else { \
+        *vm->stack_top++ = (value); \
+    } \
+} while (0)
+#define RUN_POP() (*--vm->stack_top)
+#define RUN_PEEK(distance) (vm->stack_top[-1 - (distance)])
+
 bool isk_vm_run(VM* vm, ObjFunction* script) {
     vm->stack_top = vm->stack;
     vm->frame_count = 0;
@@ -419,58 +432,66 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
     vm->try_count = 0;
     vm->gc_enabled = false;
     ObjClosure* closure = isk_closure_new(vm, script);
-    isk_vm_push(vm, ISK_OBJ(closure));
+    RUN_PUSH(ISK_OBJ(closure));
     CallFrame* frame = &vm->frames[vm->frame_count++];
     frame->closure = closure;
     frame->ip = 0;
     frame->slots = vm->stack;
     Instruction* code = closure->function->chunk.code;
+    Instruction* ip = code;
+    Value* slots = frame->slots;
+    Value* consts = closure->function->chunk.constants;
+    ObjMap* globals = vm->globals;
     vm->gc_enabled = true;
 
     for (;;) {
-        Instruction instr = code[frame->ip++];
-        switch ((OpCode)instr.op) {
+        const Instruction* ins = ip++;
+        switch ((OpCode)ins->op) {
             case OP_CONST:
-                isk_vm_push(vm, frame->closure->function->chunk.constants[instr.a]);
+                RUN_PUSH(consts[ins->a]);
                 break;
-            case OP_NIL: isk_vm_push(vm, ISK_NIL); break;
-            case OP_TRUE: isk_vm_push(vm, ISK_BOOL(true)); break;
-            case OP_FALSE: isk_vm_push(vm, ISK_BOOL(false)); break;
+            case OP_NIL: RUN_PUSH(ISK_NIL); break;
+            case OP_TRUE: RUN_PUSH(ISK_BOOL(true)); break;
+            case OP_FALSE: RUN_PUSH(ISK_BOOL(false)); break;
             case OP_POP: if (vm->stack_top > vm->stack) vm->stack_top--; break;
-            case OP_DUP: isk_vm_push(vm, isk_vm_peek(vm, 0)); break;
-            case OP_DUP2: {
-                Value a = isk_vm_peek(vm, 1);
-                Value b = isk_vm_peek(vm, 0);
-                isk_vm_push(vm, a);
-                isk_vm_push(vm, b);
+            case OP_DUP: {
+                Value top = RUN_PEEK(0);
+                RUN_PUSH(top);
                 break;
             }
-            case OP_GET_LOCAL: isk_vm_push(vm, frame->slots[instr.a]); break;
-            case OP_SET_LOCAL: frame->slots[instr.a] = isk_vm_peek(vm, 0); break;
+            case OP_DUP2: {
+                Value a = RUN_PEEK(1);
+                Value b = RUN_PEEK(0);
+                RUN_PUSH(a);
+                RUN_PUSH(b);
+                break;
+            }
+            case OP_GET_LOCAL: RUN_PUSH(slots[ins->a]); break;
+            case OP_SET_LOCAL: slots[ins->a] = RUN_PEEK(0); break;
             case OP_GET_GLOBAL: {
-                ObjString* name = ISK_AS_STRING(frame->closure->function->chunk.constants[instr.a]);
+                ObjString* name = ISK_AS_STRING(consts[ins->a]);
                 uint32_t ci = ((uint32_t)(uintptr_t)name >> 4) & (ISK_GLOBAL_CACHE_SIZE - 1);
                 GlobalCache* gc = &vm->global_cache[ci];
-                if (gc->name == name && gc->version == vm->globals->version) {
-                    isk_vm_push(vm, vm->globals->entries[gc->entry].value);
+                if (gc->name == name && gc->version == globals->version) {
+                    RUN_PUSH(globals->entries[gc->entry].value);
                     break;
                 }
                 Value value;
                 int entry = 0;
-                if (!isk_map_lookup(vm->globals, ISK_OBJ(name), &value, &entry)) {
+                if (!isk_map_lookup(globals, ISK_OBJ(name), &value, &entry)) {
                     isk_vm_runtime_error(vm, "undefined variable '%s'", name->chars);
                     break;
                 }
                 gc->name = name;
                 gc->entry = entry;
-                gc->version = vm->globals->version;
-                isk_vm_push(vm, value);
+                gc->version = globals->version;
+                RUN_PUSH(value);
                 break;
             }
             case OP_DEFINE_GLOBAL: {
-                Value name = frame->closure->function->chunk.constants[instr.a];
-                Value value = isk_vm_peek(vm, 0);
-                if (!isk_map_set(vm, vm->globals, name, value)) {
+                Value name = consts[ins->a];
+                Value value = RUN_PEEK(0);
+                if (!isk_map_set(vm, globals, name, value)) {
                     isk_vm_runtime_error(vm, "invalid global name");
                     break;
                 }
@@ -478,35 +499,35 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 break;
             }
             case OP_SET_GLOBAL: {
-                ObjString* name = ISK_AS_STRING(frame->closure->function->chunk.constants[instr.a]);
-                Value value = isk_vm_peek(vm, 0);
+                ObjString* name = ISK_AS_STRING(consts[ins->a]);
+                Value value = RUN_PEEK(0);
                 uint32_t ci = ((uint32_t)(uintptr_t)name >> 4) & (ISK_GLOBAL_CACHE_SIZE - 1);
                 GlobalCache* gc = &vm->global_cache[ci];
-                if (gc->name == name && gc->version == vm->globals->version) {
-                    vm->globals->entries[gc->entry].value = value;
+                if (gc->name == name && gc->version == globals->version) {
+                    globals->entries[gc->entry].value = value;
                     break;
                 }
                 Value old;
                 int entry = 0;
-                if (!isk_map_lookup(vm->globals, ISK_OBJ(name), &old, &entry)) {
+                if (!isk_map_lookup(globals, ISK_OBJ(name), &old, &entry)) {
                     isk_vm_runtime_error(vm, "undefined variable '%s'", name->chars);
                     break;
                 }
-                vm->globals->entries[entry].value = value;
+                globals->entries[entry].value = value;
                 gc->name = name;
                 gc->entry = entry;
-                gc->version = vm->globals->version;
+                gc->version = globals->version;
                 break;
             }
             case OP_GET_UPVAL:
-                isk_vm_push(vm, *frame->closure->upvalues[instr.a]->location);
+                RUN_PUSH(*frame->closure->upvalues[ins->a]->location);
                 break;
             case OP_SET_UPVAL:
-                *frame->closure->upvalues[instr.a]->location = isk_vm_peek(vm, 0);
+                *frame->closure->upvalues[ins->a]->location = RUN_PEEK(0);
                 break;
             case OP_GET_INDEX: {
-                Value object = isk_vm_peek(vm, 1);
-                Value index = isk_vm_peek(vm, 0);
+                Value object = RUN_PEEK(1);
+                Value index = RUN_PEEK(0);
                 Value result = ISK_NIL;
                 if (object.type == VAL_OBJ && ISK_AS_OBJ(object)->type == OBJ_MAP) {
                     if (!isk_map_get(ISK_AS_MAP(object), index, &result)) {
@@ -572,13 +593,13 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     break;
                 }
                 vm->stack_top -= 2;
-                isk_vm_push(vm, result);
+                RUN_PUSH(result);
                 break;
             }
             case OP_SET_INDEX: {
-                Value object = isk_vm_peek(vm, 2);
-                Value index = isk_vm_peek(vm, 1);
-                Value value = isk_vm_peek(vm, 0);
+                Value object = RUN_PEEK(2);
+                Value index = RUN_PEEK(1);
+                Value value = RUN_PEEK(0);
                 if (object.type == VAL_OBJ && ISK_AS_OBJ(object)->type == OBJ_MAP) {
                     if (!isk_map_set(vm, ISK_AS_MAP(object), index, value)) {
                         isk_vm_runtime_error(vm, "map keys must be nil, bool, int, float or string");
@@ -606,7 +627,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     break;
                 }
                 vm->stack_top -= 3;
-                isk_vm_push(vm, value);
+                RUN_PUSH(value);
                 break;
             }
             /* Integer fast paths: skip the run_binary call for the most common case. */
@@ -618,7 +639,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     vm->stack_top--;
                     break;
                 }
-                if (!run_binary(vm, OP_ADD, instr.line)) break;
+                if (!run_binary(vm, OP_ADD, ins->line)) break;
                 break;
             }
             case OP_SUB: {
@@ -629,7 +650,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     vm->stack_top--;
                     break;
                 }
-                if (!run_binary(vm, OP_SUB, instr.line)) break;
+                if (!run_binary(vm, OP_SUB, ins->line)) break;
                 break;
             }
             case OP_MUL: {
@@ -640,7 +661,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     vm->stack_top--;
                     break;
                 }
-                if (!run_binary(vm, OP_MUL, instr.line)) break;
+                if (!run_binary(vm, OP_MUL, ins->line)) break;
                 break;
             }
             case OP_LT: {
@@ -651,7 +672,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     vm->stack_top--;
                     break;
                 }
-                if (!run_binary(vm, OP_LT, instr.line)) break;
+                if (!run_binary(vm, OP_LT, ins->line)) break;
                 break;
             }
             case OP_LE: {
@@ -662,7 +683,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     vm->stack_top--;
                     break;
                 }
-                if (!run_binary(vm, OP_LE, instr.line)) break;
+                if (!run_binary(vm, OP_LE, ins->line)) break;
                 break;
             }
             case OP_GT: {
@@ -673,7 +694,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     vm->stack_top--;
                     break;
                 }
-                if (!run_binary(vm, OP_GT, instr.line)) break;
+                if (!run_binary(vm, OP_GT, ins->line)) break;
                 break;
             }
             case OP_GE: {
@@ -684,7 +705,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     vm->stack_top--;
                     break;
                 }
-                if (!run_binary(vm, OP_GE, instr.line)) break;
+                if (!run_binary(vm, OP_GE, ins->line)) break;
                 break;
             }
             case OP_EQ: {
@@ -695,7 +716,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     vm->stack_top--;
                     break;
                 }
-                if (!run_binary(vm, OP_EQ, instr.line)) break;
+                if (!run_binary(vm, OP_EQ, ins->line)) break;
                 break;
             }
             case OP_NEQ: {
@@ -706,16 +727,46 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     vm->stack_top--;
                     break;
                 }
-                if (!run_binary(vm, OP_NEQ, instr.line)) break;
+                if (!run_binary(vm, OP_NEQ, ins->line)) break;
                 break;
             }
-            case OP_DIV: case OP_FLOORDIV:
-            case OP_MOD: case OP_POW: case OP_BAND: case OP_BOR:
+            case OP_FLOORDIV: {
+                Value a = vm->stack_top[-2];
+                Value b = vm->stack_top[-1];
+                if (a.type == VAL_INT && b.type == VAL_INT) {
+                    int64_t x = a.as.integer, y = b.as.integer;
+                    if (y == 0) { isk_vm_runtime_error(vm, "division by zero"); break; }
+                    int64_t q = x / y;
+                    int64_t r = x % y;
+                    if (r != 0 && ((r < 0) != (y < 0))) q--;
+                    vm->stack_top[-2] = ISK_INT(q);
+                    vm->stack_top--;
+                    break;
+                }
+                if (!run_binary(vm, OP_FLOORDIV, ins->line)) break;
+                break;
+            }
+            case OP_MOD: {
+                Value a = vm->stack_top[-2];
+                Value b = vm->stack_top[-1];
+                if (a.type == VAL_INT && b.type == VAL_INT) {
+                    int64_t x = a.as.integer, y = b.as.integer;
+                    if (y == 0) { isk_vm_runtime_error(vm, "modulo by zero"); break; }
+                    int64_t r = x % y;
+                    if (r != 0 && ((r < 0) != (y < 0))) r += y;
+                    vm->stack_top[-2] = ISK_INT(r);
+                    vm->stack_top--;
+                    break;
+                }
+                if (!run_binary(vm, OP_MOD, ins->line)) break;
+                break;
+            }
+            case OP_DIV: case OP_POW: case OP_BAND: case OP_BOR:
             case OP_BXOR: case OP_SHL: case OP_SHR:
-                if (!run_binary(vm, (OpCode)instr.op, instr.line)) break;
+                if (!run_binary(vm, (OpCode)ins->op, ins->line)) break;
                 break;
             case OP_NEG: {
-                Value value = isk_vm_peek(vm, 0);
+                Value value = RUN_PEEK(0);
                 if (ISK_IS_INT(value)) value = ISK_INT((int64_t)(0 - (uint64_t)ISK_AS_INT(value)));
                 else if (ISK_IS_FLOAT(value)) value = ISK_FLOAT(-ISK_AS_FLOAT(value));
                 else { isk_vm_runtime_error(vm, "cannot negate %s", isk_type_name(value)); break; }
@@ -724,20 +775,20 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
             }
             case OP_NOT: vm->stack_top[-1] = ISK_BOOL(!fast_truthy(vm->stack_top[-1])); break;
             case OP_BNOT: {
-                Value value = isk_vm_peek(vm, 0);
+                Value value = RUN_PEEK(0);
                 if (!ISK_IS_INT(value)) { isk_vm_runtime_error(vm, "bitwise not needs an integer"); break; }
                 vm->stack_top[-1] = ISK_INT(~ISK_AS_INT(value));
                 break;
             }
-            case OP_JUMP: frame->ip += instr.a; break;
+            case OP_JUMP: ip += ins->a; break;
             case OP_JUMP_IF_FALSE:
-                if (!fast_truthy(isk_vm_peek(vm, 0))) frame->ip += instr.a;
+                if (!fast_truthy(RUN_PEEK(0))) ip += ins->a;
                 break;
             case OP_JUMP_IF_TRUE:
-                if (fast_truthy(isk_vm_peek(vm, 0))) frame->ip += instr.a;
+                if (fast_truthy(RUN_PEEK(0))) ip += ins->a;
                 break;
             case OP_CALL: {
-                int argc = instr.a;
+                int argc = ins->a;
                 Value callee = vm->stack_top[-argc - 1];
                 if (callee.type == VAL_OBJ && ISK_AS_OBJ(callee)->type == OBJ_CLOSURE) {
                     ObjClosure* cl = ISK_AS_CLOSURE(callee);
@@ -754,12 +805,16 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                         isk_vm_runtime_error(vm, "value stack overflow");
                         break;
                     }
+                    frame->ip = (int)(ip - code);
                     CallFrame* new_frame = &vm->frames[vm->frame_count++];
                     new_frame->closure = cl;
                     new_frame->ip = 0;
                     new_frame->slots = vm->stack_top - argc - 1;
                     frame = new_frame;
+                    slots = new_frame->slots;
+                    consts = cl->function->chunk.constants;
                     code = cl->function->chunk.code;
+                    ip = code;
                 } else if (callee.type == VAL_OBJ && ISK_AS_OBJ(callee)->type == OBJ_NATIVE) {
                     ObjNative* native = ISK_AS_NATIVE(callee);
                     if (native->arity >= 0 && argc != native->arity) {
@@ -773,7 +828,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                         break;
                     }
                     vm->stack_top -= argc + 1;
-                    isk_vm_push(vm, result);
+                    RUN_PUSH(result);
                 } else if (callee.type == VAL_OBJ && ISK_AS_OBJ(callee)->type == OBJ_BOUND_METHOD) {
                     ObjBoundMethod* bound = (ObjBoundMethod*)ISK_AS_OBJ(callee);
                     ObjClosure* cl = bound->method;
@@ -792,12 +847,16 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     base[0] = ISK_OBJ(cl);
                     base[1] = bound->receiver;
                     vm->stack_top++;
+                    frame->ip = (int)(ip - code);
                     CallFrame* new_frame = &vm->frames[vm->frame_count++];
                     new_frame->closure = cl;
                     new_frame->ip = 0;
                     new_frame->slots = base;
                     frame = new_frame;
+                    slots = new_frame->slots;
+                    consts = cl->function->chunk.constants;
                     code = cl->function->chunk.code;
+                    ip = code;
                 } else {
                     isk_vm_runtime_error(vm, "%s is not callable", isk_type_name(callee));
                     break;
@@ -805,13 +864,12 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 break;
             }
             case OP_CLOSURE: {
-                ObjFunction* function = (ObjFunction*)ISK_AS_OBJ(
-                    frame->closure->function->chunk.constants[instr.a]);
+                ObjFunction* function = (ObjFunction*)ISK_AS_OBJ(consts[ins->a]);
                 ObjClosure* closure = isk_closure_new(vm, function);
-                isk_vm_push(vm, ISK_OBJ(closure));
+                RUN_PUSH(ISK_OBJ(closure));
                 for (int i = 0; i < function->upvalue_count; i++) {
                     if (function->upvalue_is_local[i]) {
-                        closure->upvalues[i] = capture_upvalue(vm, frame->slots + function->upvalue_index[i]);
+                        closure->upvalues[i] = capture_upvalue(vm, slots + function->upvalue_index[i]);
                     } else {
                         closure->upvalues[i] = frame->closure->upvalues[function->upvalue_index[i]];
                     }
@@ -819,36 +877,39 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 break;
             }
             case OP_RETURN: {
-                Value* return_slots = frame->slots;
-                Value result = isk_vm_pop(vm);
+                Value* return_slots = slots;
+                Value result = RUN_POP();
                 close_upvalues(vm, return_slots);
                 vm->frame_count--;
                 if (vm->frame_count == 0) {
                     vm->stack_top = vm->stack;
-                    isk_vm_push(vm, result);
+                    RUN_PUSH(result);
                     return true;
                 }
                 vm->stack_top = return_slots;
-                isk_vm_push(vm, result);
+                RUN_PUSH(result);
                 frame = &vm->frames[vm->frame_count - 1];
+                slots = frame->slots;
+                consts = frame->closure->function->chunk.constants;
                 code = frame->closure->function->chunk.code;
+                ip = code + frame->ip;
                 break;
             }
             case OP_BUILD_LIST: {
-                int count = instr.a;
+                int count = ins->a;
                 ObjList* list = isk_list_new(vm);
-                isk_vm_push(vm, ISK_OBJ(list));
+                RUN_PUSH(ISK_OBJ(list));
                 Value* first = vm->stack_top - count - 1;
                 for (int i = 0; i < count; i++) isk_list_push(vm, list, first[i]);
-                Value result = isk_vm_peek(vm, 0);
+                Value result = RUN_PEEK(0);
                 vm->stack_top -= count + 1;
-                isk_vm_push(vm, result);
+                RUN_PUSH(result);
                 break;
             }
             case OP_BUILD_MAP: {
-                int count = instr.a;
+                int count = ins->a;
                 ObjMap* map = isk_map_new(vm);
-                isk_vm_push(vm, ISK_OBJ(map));
+                RUN_PUSH(ISK_OBJ(map));
                 Value* first = vm->stack_top - count * 2 - 1;
                 for (int i = 0; i < count; i++) {
                     if (!isk_map_set(vm, map, first[i * 2], first[i * 2 + 1])) {
@@ -857,13 +918,13 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     }
                 }
                 if (vm->has_error) break;
-                Value result = isk_vm_peek(vm, 0);
+                Value result = RUN_PEEK(0);
                 vm->stack_top -= count * 2 + 1;
-                isk_vm_push(vm, result);
+                RUN_PUSH(result);
                 break;
             }
             case OP_ITER_NEW: {
-                Value iterable = isk_vm_peek(vm, 0);
+                Value iterable = RUN_PEEK(0);
                 ObjIterator* it = isk_iterator_new(vm, iterable);
                 if (!it) {
                     isk_vm_runtime_error(vm, "%s is not iterable", isk_type_name(iterable));
@@ -873,11 +934,11 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 break;
             }
             case OP_ITER_NEXT: {
-                ObjIterator* it = (ObjIterator*)ISK_AS_OBJ(isk_vm_peek(vm, 0));
+                ObjIterator* it = (ObjIterator*)ISK_AS_OBJ(RUN_PEEK(0));
                 if (it->kind == ITER_RANGE) {
                     if (it->step > 0 ? it->current >= it->stop : it->current <= it->stop) {
                         vm->stack_top--;
-                        frame->ip += instr.a;
+                        ip += ins->a;
                     } else {
                         *vm->stack_top++ = ISK_INT(it->current);
                         it->current += it->step;
@@ -888,7 +949,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     ObjList* list = ISK_AS_LIST(it->source);
                     if (it->index >= list->count) {
                         vm->stack_top--;
-                        frame->ip += instr.a;
+                        ip += ins->a;
                     } else {
                         *vm->stack_top++ = list->items[it->index++];
                     }
@@ -897,9 +958,9 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 Value value;
                 if (!isk_iterator_next(vm, it, &value)) {
                     vm->stack_top--;
-                    frame->ip += instr.a;
+                    ip += ins->a;
                 } else {
-                    isk_vm_push(vm, value);
+                    RUN_PUSH(value);
                 }
                 break;
             }
@@ -908,8 +969,8 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 vm->stack_top--;
                 break;
             case OP_CLASS: {
-                ObjString* name = ISK_AS_STRING(frame->closure->function->chunk.constants[instr.a]);
-                Value base_value = isk_vm_peek(vm, 0);
+                ObjString* name = ISK_AS_STRING(consts[ins->a]);
+                Value base_value = RUN_PEEK(0);
                 ObjClass* base = NULL;
                 if (base_value.type == VAL_OBJ && ISK_AS_OBJ(base_value)->type == OBJ_CLASS) {
                     base = (ObjClass*)ISK_AS_OBJ(base_value);
@@ -922,9 +983,9 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 break;
             }
             case OP_METHOD: {
-                ObjString* name = ISK_AS_STRING(frame->closure->function->chunk.constants[instr.a]);
-                Value method = isk_vm_peek(vm, 0);
-                Value class_value = isk_vm_peek(vm, 1);
+                ObjString* name = ISK_AS_STRING(frame->closure->function->chunk.constants[ins->a]);
+                Value method = RUN_PEEK(0);
+                Value class_value = RUN_PEEK(1);
                 if (!(class_value.type == VAL_OBJ && ISK_AS_OBJ(class_value)->type == OBJ_CLASS)) {
                     isk_vm_runtime_error(vm, "cannot define a method outside a class");
                     break;
@@ -937,7 +998,7 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 break;
             }
             case OP_NEW: {
-                int argc = instr.a;
+                int argc = ins->a;
                 Value class_value = vm->stack_top[-argc - 1];
                 if (!(class_value.type == VAL_OBJ && ISK_AS_OBJ(class_value)->type == OBJ_CLASS)) {
                     isk_vm_runtime_error(vm, "can only instantiate classes");
@@ -969,12 +1030,16 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 base[0] = ISK_OBJ(init);
                 base[1] = ISK_OBJ(instance);
                 vm->stack_top++;
+                frame->ip = (int)(ip - code);
                 CallFrame* new_frame = &vm->frames[vm->frame_count++];
                 new_frame->closure = init;
                 new_frame->ip = 0;
                 new_frame->slots = base;
                 frame = new_frame;
+                slots = new_frame->slots;
+                consts = init->function->chunk.constants;
                 code = init->function->chunk.code;
+                ip = code;
                 break;
             }
             case OP_TRY_BEGIN: {
@@ -985,27 +1050,31 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                 TryFrame* tf = &vm->try_frames[vm->try_count++];
                 tf->frame_index = vm->frame_count - 1;
                 tf->stack_top = (int)(vm->stack_top - vm->stack);
-                tf->handler_ip = frame->ip + instr.a;
+                tf->handler_ip = (int)(ip - code) + ins->a;
                 break;
             }
             case OP_TRY_END:
                 if (vm->try_count > 0) vm->try_count--;
                 break;
             case OP_THROW: {
-                Value exception = isk_vm_pop(vm);
+                Value exception = RUN_POP();
                 if (vm_throw(vm, exception)) {
                     frame = &vm->frames[vm->frame_count - 1];
+                    slots = frame->slots;
+                    consts = frame->closure->function->chunk.constants;
                     code = frame->closure->function->chunk.code;
+                    ip = code + frame->ip;
                 }
                 break;
             }
             case OP_TO_STR: {
-                Value value = isk_vm_peek(vm, 0);
+                Value value = RUN_PEEK(0);
                 vm->stack_top[-1] = ISK_OBJ(isk_value_to_string(vm, value));
                 break;
             }
         }
         if (vm->has_error) {
+            frame->ip = (int)(ip - code);
             if (vm->try_count > 0) {
                 char message[1024];
                 memcpy(message, vm->error, sizeof(message));
@@ -1018,7 +1087,10 @@ bool isk_vm_run(VM* vm, ObjFunction* script) {
                     return false;
                 }
                 frame = &vm->frames[vm->frame_count - 1];
+                slots = frame->slots;
+                consts = frame->closure->function->chunk.constants;
                 code = frame->closure->function->chunk.code;
+                ip = code + frame->ip;
                 continue;
             }
             print_trace(vm);
